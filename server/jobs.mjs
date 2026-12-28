@@ -1,0 +1,255 @@
+// One job from "here is $30" to "here is your answer and your change".
+import crypto from "node:crypto";
+import fs from "node:fs";
+import * as ai from "./ai.mjs";
+import * as chain from "./chain.mjs";
+import { MENU, lookUp, requestId } from "./facts.mjs";
+import { CHECKS, HOMES, NEEDS } from "./homes.mjs";
+
+export const PRICES = { budget: 30, factCap: 0.1, perCheck: 7, deskFee: 2, visitFee: 5 };
+const HOUR = 3600;
+
+const DATA = new URL(process.env.PEEPHOLE_DATA ?? "../data/", import.meta.url);
+fs.mkdirSync(new URL("photos/", DATA), { recursive: true });
+const STORE = new URL("jobs.json", DATA);
+const jobs = new Map(fs.existsSync(STORE) ? JSON.parse(fs.readFileSync(STORE, "utf8")) : []);
+const watchers = new Map();
+
+function changed(j) {
+  const tmp = new URL("jobs.json.tmp", DATA);
+  fs.writeFileSync(tmp, JSON.stringify([...jobs]));
+  fs.renameSync(tmp, STORE);
+  for (const send of watchers.get(j.id) ?? []) send(view(j));
+}
+
+export function watch(id, send) {
+  if (!watchers.has(id)) watchers.set(id, new Set());
+  watchers.get(id).add(send);
+  return () => watchers.get(id)?.delete(send);
+}
+
+export const get = (id) => jobs.get(id);
+export const byHelperKey = (key) => [...jobs.values()].find((j) => j.helperKey === key);
+
+// What the renter's screen may see. The helper's private link is included
+// because in this demo the same visitor plays both people.
+export function view(j) {
+  const { fee, spentOnFacts, paidToHelper, change } = j.money;
+  return {
+    id: j.id, job: j.job, home: j.home, needs: j.needs, status: j.status, code: j.code,
+    helperKey: j.helperKey, steps: j.steps, checks: j.checks, answer: j.answer,
+    report: j.report, contract: chain.CONTRACT,
+    money: { budget: PRICES.budget, spentOnFacts, paidToHelper, fee, change },
+  };
+}
+
+function step(j, kind, text, extra = {}) {
+  j.steps.push({ at: Date.now(), kind, text, ...extra });
+  changed(j);
+}
+
+const sha = (data) => crypto.createHash("sha256").update(data).digest();
+
+function fail(j, err) {
+  console.error(`job ${j.id}:`, err);
+  j.status = "stuck";
+  step(j, "stuck", "Something went wrong on our side. No fee is taken, and the money goes back at the deadline.");
+}
+
+export async function start(homeId) {
+  const home = HOMES.find((h) => h.id === homeId);
+  if (!home) throw new Error("no such home");
+  const j = {
+    id: crypto.randomBytes(9).toString("base64url"),
+    helperKey: crypto.randomBytes(9).toString("base64url"),
+    job: null, home, needs: NEEDS, status: "opening", code: null, steps: [], facts: [],
+    checks: CHECKS.map((c) => ({ ...c, state: "waiting", tries: [] })),
+    answer: null, report: null,
+    money: { spentOnFacts: 0, paidToHelper: 0, fee: 0, change: 0 },
+    deadline: Math.floor(Date.now() / 1000) + HOUR,
+  };
+  jobs.set(j.id, j);
+  changed(j);
+  run(j).catch((err) => fail(j, err));
+  return j;
+}
+
+async function run(j) {
+  const { who, units } = chain;
+  const opened = await chain.call("renter", "open", {
+    renter: who.renter,
+    terms: {
+      agent: who.agent, token: chain.USDC, fee_to: who.fees,
+      sellers: [who.seller], helpers: [who.helper],
+      budget: units(PRICES.budget), fact_cap: units(PRICES.factCap),
+      checks: CHECKS.length, pay_per_check: units(PRICES.perCheck),
+      desk_fee: units(PRICES.deskFee), visit_fee: units(PRICES.visitFee),
+      deadline: BigInt(j.deadline),
+    },
+  });
+  j.job = Number(opened.value);
+  j.status = "facts";
+  step(j, "locked", `$${PRICES.budget} is locked. Only the people you approved can be paid from it.`, { tx: opened.hash });
+
+  const plan = await ai.planFacts({ home: publicHome(j.home), needs: j.needs, menu: MENU });
+  for (const s of plan.skip) {
+    step(j, "skip", `Did not buy "${MENU.find((m) => m.id === s.id).name}". ${s.reason}`);
+  }
+  const wanted = [...new Set(plan.buy.map((b) => b.id))];
+  for (const id of wanted) {
+    const item = MENU.find((m) => m.id === id);
+    const { reason } = plan.buy.find((b) => b.id === id);
+    const fact = await buy(j, item);
+    j.facts.push({ id, name: item.name, ...fact });
+    j.money.spentOnFacts += item.price;
+    step(j, "fact", fact.answer, { title: item.name, why: reason, cost: item.price, tx: fact.tx, source: fact.source });
+  }
+
+  const choice = await ai.decideVisit({
+    home: publicHome(j.home), needs: j.needs, facts: j.facts,
+    visitCost: PRICES.perCheck * CHECKS.length, checks: CHECKS.map((c) => c.ask),
+  });
+  if (!choice.visit) {
+    step(j, "no_visit", choice.reason);
+    return finish(j, "No visit. A bought fact already settled it.");
+  }
+  const hired = await chain.call("agent", "hire", { id: BigInt(j.job), helper: who.helper });
+  j.code = Number(hired.value);
+  j.status = "visiting";
+  step(j, "hired", choice.reason, { tx: hired.hash });
+}
+
+const publicHome = ({ title, city, rent, deposit, claims }) => ({ title, city, rent, deposit, claims });
+
+// The agent asks the seller, is told the price, pays through the contract,
+// then asks again with proof. A map outage costs nothing: we look first.
+async function buy(j, item) {
+  const quote = await sell(j, item.id, null);
+  const paid = await chain.call("agent", "buy_fact", {
+    id: BigInt(j.job), seller: quote.payTo, amount: chain.units(quote.price), request: quote.request,
+  });
+  const fact = await sell(j, item.id, paid.hash);
+  return { ...fact, tx: paid.hash };
+}
+
+const usedPayments = new Set([...jobs.values()].flatMap((j) => j.facts.map((f) => f.tx)));
+
+// The seller's side. It trusts the ledger, not the caller.
+export async function sell(j, factId, proof) {
+  const item = MENU.find((m) => m.id === factId);
+  if (!item) throw new Error("no such fact");
+  const request = requestId(j.job, factId, j.home);
+  if (!proof) {
+    await lookUp(factId, j.home);
+    return { status: 402, price: item.price, payTo: chain.who.seller, request };
+  }
+  if (usedPayments.has(proof)) throw new Error("that payment was already used");
+  const paid = (await chain.eventsOf(proof)).some(({ topics, data }) =>
+    topics[0] === "fact_bought" && Number(topics[1]) === j.job && data.seller === chain.who.seller
+    && data.amount >= chain.units(item.price) && Buffer.from(data.request).equals(request));
+  if (!paid) throw new Error("no matching payment on the ledger");
+  usedPayments.add(proof);
+  return lookUp(factId, j.home);
+}
+
+export const photoPath = (hash) => new URL(`photos/${hash}`, DATA);
+
+export async function photo(j, checkId, bytes, type, sample) {
+  const i = j.checks.findIndex((c) => c.id === checkId);
+  const c = j.checks[i];
+  if (!c || j.status !== "visiting") throw new Error("This check is not open.");
+  if (c.state === "paid") throw new Error("This check is already paid.");
+  if (c.busy) throw new Error("Still looking at your last photo.");
+  if (c.tries.length >= 6) throw new Error("That's the most tries for one check in this demo.");
+  c.busy = true;
+  try {
+    const hash = sha(bytes);
+    const name = hash.toString("hex");
+    const sent = await chain.call("helper", "send_photo", { id: BigInt(j.job), check: i, photo: hash });
+    fs.writeFileSync(photoPath(name), bytes);
+    const t = { photo: name, sample, sentTx: sent.hash, state: "looking" };
+    c.tries.push(t);
+    c.state = "looking";
+    step(j, "photo", `Photo received: ${c.ask.toLowerCase()}.`, { tx: sent.hash, photo: name });
+
+    const seen = await ai.judgePhoto({
+      check: c.ask, code: j.code, dataUrl: `data:${type};base64,${bytes.toString("base64")}`,
+    });
+    Object.assign(t, { sees: seen.sees, codeOk: seen.codeOk, finding: seen.finding, note: seen.note, again: seen.again });
+    const done = await chain.call("agent", seen.ok ? "accept" : "reject", { id: BigInt(j.job), check: i, photo: hash });
+    t.tx = done.hash;
+    t.state = seen.ok ? "paid" : "rejected";
+    c.state = seen.ok ? "paid" : "again";
+    if (seen.ok) {
+      j.money.paidToHelper += PRICES.perCheck;
+      step(j, "paid", seen.note, { cost: PRICES.perCheck, tx: done.hash, photo: name, finding: seen.finding });
+    } else {
+      step(j, "rejected", seen.again, { tx: done.hash, photo: name });
+    }
+  } catch (err) {
+    if (c.state === "looking") c.state = "again";
+    throw err;
+  } finally {
+    delete c.busy;
+    changed(j);
+  }
+  if (j.checks.every((x) => x.state === "paid") && j.status === "visiting") {
+    finish(j, "Visit completed.").catch((err) => fail(j, err));
+  }
+}
+
+async function finish(j, visit) {
+  j.status = "answering";
+  changed(j);
+  const photos = j.checks.filter((c) => c.state === "paid").map((c) => {
+    const t = c.tries.at(-1);
+    return { check: c.ask, finding: t.finding, sees: t.sees, note: t.note };
+  });
+  j.answer = await ai.verdict({
+    home: publicHome(j.home), needs: j.needs, facts: j.facts.map(({ tx, ...f }) => f), visit, photos,
+  });
+  // The report's fingerprint goes on the ledger, so it cannot be edited later.
+  const report = JSON.stringify({
+    job: j.job, home: j.home, needs: j.needs, facts: j.facts, answer: j.answer,
+    photos: j.checks.map((c) => ({ check: c.ask, photo: c.tries.at(-1)?.photo ?? null })),
+  });
+  const hash = sha(report);
+  const closed = await chain.call("agent", "finish", { id: BigInt(j.job), report: hash });
+  j.report = { text: report, sha256: hash.toString("hex"), tx: closed.hash };
+  j.money.fee = photos.length === CHECKS.length ? PRICES.visitFee : PRICES.deskFee;
+  j.money.change = chain.dollars(closed.value);
+  j.status = "done";
+  step(j, "done", `$${j.money.change.toFixed(2)} went back to you.`, { tx: closed.hash });
+}
+
+// Ask the live contract to break its own rules, and show what it says.
+export const CHEATS = {
+  overspend: { ask: "Make the AI spend $5 on one fact", run: (id) => ["agent", "buy_fact", { id, seller: chain.who.seller, amount: chain.units(5), request: sha("x") }] },
+  stranger: { ask: "Make the AI pay someone you never approved", run: (id) => ["agent", "buy_fact", { id, seller: chain.who.deployer, amount: chain.units(0.01), request: sha("x") }] },
+  no_photo: { ask: "Pay the helper with no photo", run: (id) => ["agent", "accept", { id, check: 0, photo: sha("nothing") }] },
+  after: { ask: "Take money from a finished job", run: (id) => ["agent", "finish", { id, report: sha("again") }] },
+};
+
+export async function cheat(kind, j) {
+  const c = CHEATS[kind];
+  if (!c) throw new Error("no such trick");
+  const [role, method, args] = c.run(BigInt(j.job));
+  return { ask: c.ask, method, ...(await chain.simulate(role, method, args)) };
+}
+
+// Jobs nobody finished: once the deadline passes the contract gives the
+// money back, and photos we never judged are paid to the helper.
+export async function sweep() {
+  const now = Date.now() / 1000;
+  for (const j of jobs.values()) {
+    if (!j.job || j.status === "done" || j.status === "returned" || now < j.deadline + 30) continue;
+    try {
+      const back = await chain.call("renter", "take_back", { id: BigInt(j.job) });
+      j.status = "returned";
+      j.money.change = chain.dollars(back.value);
+      step(j, "returned", `Time ran out, so $${j.money.change.toFixed(2)} went back to you. No fee.`, { tx: back.hash });
+    } catch (err) {
+      if (err.code === 3) { j.status = "returned"; changed(j); } else console.error("sweep", j.id, err.message);
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "contract": "CALNJSIN26O6XCPYVRXRNFSJWUT6RBKRXL5VURU7A5NABPMMY7Z7N7JZ",
+  "usdc": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "wasm_sha256": "e7541b10d6051d8278e2c3b566066d0b50c5f87a1f8cafcd81811b977750936b"
+}

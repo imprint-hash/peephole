@@ -1,0 +1,8 @@
+.tools/
+target/
+node_modules/
+.env*
+*.key
+.secrets/
+data/
+test_snapshots/
