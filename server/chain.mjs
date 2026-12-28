@@ -150,15 +150,16 @@ export async function simulate(role, method, args) {
 }
 
 export async function readJob(id) {
-  const client = await clientFor("agent");
-  const tx = await client.job({ id: BigInt(id) });
-  throwIfRefused(tx);
+  const tx = await steady(async () => {
+    const read = await (await clientFor("agent")).job({ id: BigInt(id) });
+    throwIfRefused(read);
+    return read;
+  });
   return tx.result?.unwrap ? tx.result.unwrap() : tx.result;
 }
 
 export async function balance(address) {
-  const client = await clientFor("agent", USDC);
-  return (await client.balance({ id: address })).result;
+  return steady(async () => (await (await clientFor("agent", USDC)).balance({ id: address })).result);
 }
 
 // The events one transaction made in our contract, as plain objects.

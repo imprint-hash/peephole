@@ -3,12 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "start": "node server/index.mjs",
-    "test": "node --test test/"
+    "test": "node --test"
   },
-  "dependencies": { "@stellar/stellar-sdk": "17.5.0" },
-  "overrides": { "axios": "1.23.0" }
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "maplibre-gl": "^6.23.1"
+  },
+  "overrides": {
+    "axios": "1.23.0"
+  }
 }

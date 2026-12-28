@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://peephole.16-192-237-212.sslip.io/api/:path*" },
+    { "source": "/photos/:hash", "destination": "https://peephole.16-192-237-212.sslip.io/photos/:hash" },
+    { "source": "/job/:id", "destination": "/job.html" },
+    { "source": "/visit/:key", "destination": "/visit.html" },
+    { "source": "/proof/:id", "destination": "/proof.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "x-content-type-options", "value": "nosniff" },
+        { "key": "referrer-policy", "value": "no-referrer" },
+        { "key": "x-frame-options", "value": "DENY" },
+        { "key": "content-security-policy", "value": "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" }
+      ]
+    }
+  ]
+}

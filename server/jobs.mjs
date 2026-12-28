@@ -4,7 +4,7 @@ import fs from "node:fs";
 import * as ai from "./ai.mjs";
 import * as chain from "./chain.mjs";
 import { MENU, lookUp, requestId } from "./facts.mjs";
-import { CHECKS, HOMES, NEEDS } from "./homes.mjs";
+import { HOMES } from "./homes.mjs";
 
 export const PRICES = { budget: 30, factCap: 0.1, perCheck: 7, deskFee: 2, visitFee: 5 };
 const HOUR = 3600;
@@ -78,7 +78,8 @@ const said = (text) => Object.assign(new Error(text), { status: 400 });
 export function start(homeId) {
   const home = HOMES.find((h) => h.id === homeId);
   if (!home) throw said("Pick one of the homes.");
-  return begin(home, home.needs ?? NEEDS, CHECKS);
+  const { needs, checks, ...listing } = home;
+  return begin(listing, needs, checks);
 }
 
 function begin(home, needs, checks) {
@@ -131,7 +132,7 @@ async function run(j) {
     const fact = await buy(j, item, quote);
     j.facts.push({ id, name: item.name, ...fact });
     j.money.spentOnFacts += item.price;
-    step(j, "fact", fact.answer, { title: item.name, why: reason, cost: item.price, tx: fact.tx, source: fact.source, fact: id, to: fact.to, minutes: fact.minutes });
+    step(j, "fact", fact.answer, { title: item.name, why: reason, cost: item.price, tx: fact.tx, source: fact.source, fact: id, to: fact.to, minutes: fact.minutes, metres: fact.metres });
   }
 
   const choice = await ai.decideVisit({
@@ -274,6 +275,18 @@ export async function proof(number) {
     sha256: onLedger.report ? Buffer.from(onLedger.report).toString("hex") : null,
     contract: chain.CONTRACT,
   };
+}
+
+// The demo's helper, seller and fee wallets hand their test money back, so the
+// demo renter never runs dry. A real renter and helper would be real people.
+export async function refill(floor = 1500) {
+  const { USDC, who, balance, call, dollars, units } = chain;
+  if (dollars(await balance(who.renter)) > floor) return;
+  for (const role of ["helper", "fees", "seller"]) {
+    const has = await balance(who[role]);
+    if (has < units(20)) continue;
+    await call(role, "transfer", { from: who[role], to: who.renter, amount: has }, USDC);
+  }
 }
 
 // Jobs nobody finished: once the deadline passes the contract gives the

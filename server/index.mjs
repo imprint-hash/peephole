@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as chain from "./chain.mjs";
 import { MENU } from "./facts.mjs";
-import { CHECKS, HOMES, NEEDS } from "./homes.mjs";
+import { HOMES } from "./homes.mjs";
 import * as jobs from "./jobs.mjs";
 import { find } from "./places.mjs";
 
@@ -12,10 +12,12 @@ const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
 const WEB = fileURLToPath(new URL("../web/", import.meta.url));
 const TYPES = {
-  ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
+  ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
   ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
   ".woff2": "font/woff2",
 };
+// One list of security headers, used here and by Vercel.
+const SAFE_HEADERS = JSON.parse(fs.readFileSync(path.join(WEB, "vercel.json"), "utf8")).headers[0].headers;
 const MAX_PHOTO = 4 * 1024 * 1024;
 
 const json = (res, code, body) => {
@@ -26,8 +28,10 @@ const json = (res, code, body) => {
 // Every job spends test money and AI calls, so visitors get a fair share.
 const hits = new Map();
 function tooMany(req, what, max, minutes) {
+  // Vercel names the visitor in its own header. Someone calling this server
+  // directly could fake it, which is why there is a limit for everyone too.
   const ip = process.env.TRUST_PROXY
-    ? String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1).trim()
+    ? String(req.headers["x-vercel-forwarded-for"] ?? req.headers["x-forwarded-for"] ?? "").split(",").at(-1).trim()
     : req.socket.remoteAddress;
   const now = Date.now();
   const over = (key, limit) => {
@@ -72,7 +76,7 @@ async function api(req, res, url) {
   const [, , kind, id, action, extra] = url.pathname.split("/");
   if (kind === "info" && req.method === "GET") {
     return json(res, 200, {
-      homes: HOMES, needs: NEEDS, checks: CHECKS, menu: MENU, prices: jobs.PRICES,
+      homes: HOMES, menu: MENU, prices: jobs.PRICES,
       contract: chain.CONTRACT, usdc: chain.USDC, who: chain.who,
       cheats: Object.entries(jobs.CHEATS).map(([k, c]) => ({ id: k, ask: c.ask })),
     });
@@ -150,9 +154,7 @@ function file(res, full, type, cache = "no-cache") {
 }
 
 http.createServer(async (req, res) => {
-  res.setHeader("x-content-type-options", "nosniff");
-  res.setHeader("referrer-policy", "no-referrer");
-  res.setHeader("x-frame-options", "DENY");
+  for (const { key, value } of SAFE_HEADERS) res.setHeader(key, value);
   const url = new URL(req.url, "http://x");
   try {
     if (url.pathname === "/healthz") return json(res, 200, { ok: true });
@@ -163,9 +165,9 @@ http.createServer(async (req, res) => {
       const head = fs.existsSync(full) ? fs.readFileSync(full).subarray(0, 200) : Buffer.alloc(0);
       return file(res, full, imageType(head) ?? "application/octet-stream", "private, max-age=86400");
     }
-    const pages = { "/": "index.html", "/cheat": "cheat.html" };
+    const pages = { "/": "index.html" };
     const name = pages[url.pathname]
-      ?? (url.pathname.startsWith("/visit/") ? "visit.html" : url.pathname.startsWith("/job/") ? "job.html" : url.pathname.slice(1));
+      ?? (url.pathname.startsWith("/visit/") ? "visit.html" : url.pathname.startsWith("/job/") ? "job.html" : url.pathname.startsWith("/proof/") ? "proof.html" : url.pathname.slice(1));
     const full = path.resolve(WEB, name);
     const type = TYPES[path.extname(full)];
     if (!full.startsWith(WEB) || !type) return json(res, 404, { error: "Not found." });
@@ -178,3 +180,4 @@ http.createServer(async (req, res) => {
 }).listen(PORT, HOST, () => console.log(`Peephole is on http://${HOST}:${PORT}`));
 
 setInterval(() => jobs.sweep().catch(console.error), 60_000).unref();
+setInterval(() => jobs.refill().catch((err) => console.error("refill", err.message)), 600_000).unref();

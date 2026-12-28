@@ -118,9 +118,10 @@ export async function lookUp(id, home) {
     const els = await overpass(
       `(way["highway"~"^(motorway|trunk)$"]["tunnel"!="yes"]${near(800)};way["railway"="rail"]["tunnel"!="yes"]${near(800)};);out geom;`,
     );
-    const m = Math.min(...els.flatMap((e) => (e.geometry ?? []).map((g) => metres(home, g))));
-    return Number.isFinite(m)
-      ? { answer: `Nearest loud road or railway is about ${Math.round(m / 10) * 10} metres away`, metres: Math.round(m), source }
+    const best = els.flatMap((e) => (e.geometry ?? []).map((g) => ({ g, m: metres(home, g), kind: e.tags?.railway ? "railway" : "main road" })))
+      .sort((a, b) => a.m - b.m)[0];
+    return best
+      ? { answer: `Nearest ${best.kind} is about ${Math.round(best.m / 10) * 10} metres away`, metres: Math.round(best.m), to: { lat: best.g.lat, lon: best.g.lon }, source }
       : { answer: "No motorway or railway within 800 metres", metres: null, source };
   }
   throw new Error("no such fact");

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Peephole</title>
+<meta name="description" content="An AI checks a faraway home before you pay a deposit, and knows when not to spend your money.">
+<link rel="icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/doors.css">
+</head>
+<body>
+<main class="hall" id="hall">
+  <header class="top">
+    <a class="brand" href="/"><span class="lens" aria-hidden="true"></span>Peephole</a>
+    <button class="pill quiet back" id="back" hidden>Back to the doors</button>
+    <a class="pill quiet" id="how-link" href="#how">How it works</a>
+  </header>
+  <div class="hello" id="hello">
+    <h1>Look before you pay.</h1>
+    <p>An AI checks a home in another city for you, and only spends your money when it has to.</p>
+  </div>
+  <div class="rail" id="rail" role="list" aria-label="Homes to check"></div>
+  <div class="floor" aria-hidden="true"></div>
+  <div class="caption" id="caption" aria-live="polite"></div>
+  <section class="panel" id="panel" aria-live="polite" hidden></section>
+</main>
+<section class="how" id="how">
+  <h2>You lock $30. It spends as little as it can.</h2>
+  <div class="cols">
+    <div><strong class="num">1¢ to 2¢</strong><h3>Buy a fact first</h3><p>How far is the metro, really? If a cheap fact breaks one of your must-haves, it stops there.</p></div>
+    <div><strong class="num">$7 a check</strong><h3>Send someone only if needed</h3><p>A local helper takes the photos you need. Each has to show a number that didn't exist until they were hired.</p></div>
+    <div><strong class="num">The rest</strong><h3>Comes back to you</h3><p>You get a straight answer and your change, in the same moment. The AI can't overspend or pay anyone you didn't approve.</p></div>
+  </div>
+  <p class="honest">This is a working demo on Stellar's test network. The money is test money, the four homes are invented, and the photos on them are samples. The map facts are real. A real launch would need ID checks for helpers.</p>
+  <p class="note">Facts and maps: © OpenStreetMap contributors.</p>
+</section>
+<script type="module" src="/doors.js"></script>
+</body>
+</html>
