@@ -6,6 +6,7 @@ import * as chain from "./chain.mjs";
 import { MENU } from "./facts.mjs";
 import { CHECKS, HOMES, NEEDS } from "./homes.mjs";
 import * as jobs from "./jobs.mjs";
+import { find } from "./places.mjs";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -53,6 +54,14 @@ async function readBody(req, max) {
   return Buffer.concat(parts);
 }
 
+async function readJson(req) {
+  try {
+    const body = JSON.parse((await readBody(req, 6000)).toString() || "{}");
+    if (body && typeof body === "object") return body;
+  } catch { /* falls through to the same friendly answer */ }
+  throw Object.assign(new Error("We could not read that."), { status: 400 });
+}
+
 function imageType(b) {
   if (b.length > 100 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (b.length > 100 && b.subarray(0, 8).equals(Buffer.from([0x89, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
@@ -70,9 +79,19 @@ async function api(req, res, url) {
   }
   if (kind === "jobs" && !id && req.method === "POST") {
     if (tooMany(req, "job", 8, 60)) return json(res, 429, { error: "That's a lot of homes for one hour. Please try again later." });
-    const { home } = JSON.parse((await readBody(req, 2000)).toString() || "{}");
-    if (!HOMES.some((h) => h.id === home)) return json(res, 400, { error: "Pick one of the homes." });
-    return json(res, 201, jobs.view(await jobs.start(home)));
+    const body = await readJson(req);
+    return json(res, 201, jobs.view(body.own ? await jobs.startOwn(body.own) : jobs.start(body.home)));
+  }
+  if (kind === "find" && req.method === "GET") {
+    const q = (url.searchParams.get("q") ?? "").slice(0, 160);
+    if (q.trim().length < 4) return json(res, 200, { places: [] });
+    if (tooMany(req, "find", 40, 10)) return json(res, 429, { error: "Too many searches. Please wait a minute." });
+    return json(res, 200, { places: await find(q) });
+  }
+  if (kind === "proof" && req.method === "GET") {
+    if (!/^\d{1,9}$/.test(id ?? "")) return json(res, 400, { error: "That is not a job number." });
+    if (tooMany(req, "proof", 60, 60)) return json(res, 429, { error: "Please try again later." });
+    return json(res, 200, await jobs.proof(Number(id)));
   }
   if (kind === "helper" && req.method === "GET") {
     const j = jobs.byHelperKey(id);

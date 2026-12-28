@@ -56,14 +56,37 @@ function fail(j, err) {
   step(j, "stuck", "Something went wrong on our side. No fee is taken, and the money goes back at the deadline.");
 }
 
-export async function start(homeId) {
+const clip = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+// A visitor's own home. Their words are cleaned here and then only ever
+// treated as text to read.
+export async function startOwn({ address, city, lat, lon, claims, needs, rent }) {
+  const home = {
+    id: "own", own: true, title: clip(address, 120), city: clip(city, 60),
+    rent: clip(rent, 40), deposit: "", claims: clip(claims, 600), lat: Number(lat), lon: Number(lon),
+  };
+  const want = clip(needs, 400);
+  if (!home.title || !(Math.abs(home.lat) <= 85) || !(Math.abs(home.lon) <= 180)) throw said("Pick the address from the list first.");
+  if (want.length < 8) throw said("Tell us what matters to you in this home.");
+  const plan = await ai.writeChecks({ home: publicHome(home), needs: want });
+  if (!plan.usable) throw said(plan.problem || "Please describe a home you want checked.");
+  return begin(home, want, plan.checks.map((c, i) => ({ id: `c${i}`, ask: clip(c.ask, 120), why: clip(c.reason, 200) })));
+}
+
+const said = (text) => Object.assign(new Error(text), { status: 400 });
+
+export function start(homeId) {
   const home = HOMES.find((h) => h.id === homeId);
-  if (!home) throw new Error("no such home");
+  if (!home) throw said("Pick one of the homes.");
+  return begin(home, home.needs ?? NEEDS, CHECKS);
+}
+
+function begin(home, needs, checks) {
   const j = {
     id: crypto.randomBytes(9).toString("base64url"),
     helperKey: crypto.randomBytes(9).toString("base64url"),
-    job: null, home, needs: NEEDS, status: "opening", code: null, steps: [], facts: [],
-    checks: CHECKS.map((c) => ({ ...c, state: "waiting", tries: [] })),
+    job: null, home, needs, status: "opening", code: null, steps: [], facts: [],
+    checks: checks.map((c) => ({ ...c, state: "waiting", tries: [] })),
     answer: null, report: null,
     money: { spentOnFacts: 0, paidToHelper: 0, fee: 0, change: 0 },
     deadline: Math.floor(Date.now() / 1000) + HOUR,
@@ -82,7 +105,7 @@ async function run(j) {
       agent: who.agent, token: chain.USDC, fee_to: who.fees,
       sellers: [who.seller], helpers: [who.helper],
       budget: units(PRICES.budget), fact_cap: units(PRICES.factCap),
-      checks: CHECKS.length, pay_per_check: units(PRICES.perCheck),
+      checks: j.checks.length, pay_per_check: units(PRICES.perCheck),
       desk_fee: units(PRICES.deskFee), visit_fee: units(PRICES.visitFee),
       deadline: BigInt(j.deadline),
     },
@@ -99,15 +122,21 @@ async function run(j) {
   for (const id of wanted) {
     const item = MENU.find((m) => m.id === id);
     const { reason } = plan.buy.find((b) => b.id === id);
-    const fact = await buy(j, item);
+    // The price is only paid once the seller has the answer ready.
+    const quote = await sell(j, id, null).catch((err) => console.error(`fact ${id}:`, err.message));
+    if (!quote) {
+      step(j, "skip", `"${item.name}" was not available just now, so nothing was paid for it.`);
+      continue;
+    }
+    const fact = await buy(j, item, quote);
     j.facts.push({ id, name: item.name, ...fact });
     j.money.spentOnFacts += item.price;
-    step(j, "fact", fact.answer, { title: item.name, why: reason, cost: item.price, tx: fact.tx, source: fact.source });
+    step(j, "fact", fact.answer, { title: item.name, why: reason, cost: item.price, tx: fact.tx, source: fact.source, fact: id, to: fact.to, minutes: fact.minutes });
   }
 
   const choice = await ai.decideVisit({
     home: publicHome(j.home), needs: j.needs, facts: j.facts,
-    visitCost: PRICES.perCheck * CHECKS.length, checks: CHECKS.map((c) => c.ask),
+    visitCost: PRICES.perCheck * j.checks.length, checks: j.checks.map((c) => c.ask),
   });
   if (!choice.visit) {
     step(j, "no_visit", choice.reason);
@@ -122,9 +151,8 @@ async function run(j) {
 const publicHome = ({ title, city, rent, deposit, claims }) => ({ title, city, rent, deposit, claims });
 
 // The agent asks the seller, is told the price, pays through the contract,
-// then asks again with proof. A map outage costs nothing: we look first.
-async function buy(j, item) {
-  const quote = await sell(j, item.id, null);
+// then asks again with proof.
+async function buy(j, item, quote) {
   const paid = await chain.call("agent", "buy_fact", {
     id: BigInt(j.job), seller: quote.payTo, amount: chain.units(quote.price), request: quote.request,
   });
@@ -216,7 +244,7 @@ async function finish(j, visit) {
   const hash = sha(report);
   const closed = await chain.call("agent", "finish", { id: BigInt(j.job), report: hash });
   j.report = { text: report, sha256: hash.toString("hex"), tx: closed.hash };
-  j.money.fee = photos.length === CHECKS.length ? PRICES.visitFee : PRICES.deskFee;
+  j.money.fee = photos.length === j.checks.length ? PRICES.visitFee : PRICES.deskFee;
   j.money.change = chain.dollars(closed.value);
   j.status = "done";
   step(j, "done", `$${j.money.change.toFixed(2)} went back to you.`, { tx: closed.hash });
@@ -235,6 +263,17 @@ export async function cheat(kind, j) {
   if (!c) throw new Error("no such trick");
   const [role, method, args] = c.run(BigInt(j.job));
   return { ask: c.ask, method, ...(await chain.simulate(role, method, args)) };
+}
+
+// What the ledger says about a report. The browser makes the fingerprint
+// itself, so nobody has to take our word for it.
+export async function proof(number) {
+  const onLedger = await chain.readJob(number);
+  return {
+    job: number, closed: onLedger.closed,
+    sha256: onLedger.report ? Buffer.from(onLedger.report).toString("hex") : null,
+    contract: chain.CONTRACT,
+  };
 }
 
 // Jobs nobody finished: once the deadline passes the contract gives the
