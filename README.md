@@ -7,6 +7,16 @@ It's the AI that knows when **not** to spend your money.
 - **Live:** https://peephole-stellar.vercel.app (no wallet, no sign-up, test money)
 - **Contract on Stellar testnet:** [`CALNJSIN26O6XCPYVRXRNFSJWUT6RBKRXL5VURU7A5NABPMMY7Z7N7JZ`](https://stellar.expert/explorer/testnet/contract/CALNJSIN26O6XCPYVRXRNFSJWUT6RBKRXL5VURU7A5NABPMMY7Z7N7JZ)
 
+## The problem
+
+You got the job. It starts in three weeks, in a city you've never been to. You find a flat online, and they want the deposit today.
+
+- Of 457 international students who booked a shared house from their home country, **19% found it was not what was described** and **5% paid for a place that didn't exist** ([Berg & Farbenblum, *Living Precariously*, UTS and UNSW Sydney, 2019](https://opus.lib.uts.edu.au/bitstream/10453/139132/1/Living%20Precariously%20Report_2019.pdf), 2,440 students asked).
+- One student in a peer-reviewed study paid a deposit after a narrated video tour, then never heard back ([Zhang et al., IEEE S&P 2026](https://arxiv.org/abs/2510.18715)).
+- In the US, **39% of renters who moved to another state did it for a job-related reason** ([NMHC, from 2024 census data](https://www.nmhc.org/research-insight/research-notes/2025/impact-of-new-development-on-renter-mobility-in-a-changing-housing-market/)).
+
+The best numbers come from students, because they are the ones researchers asked. We found no study this careful about people moving for work. Peephole checks a home's facts and condition. It does not prove who owns it.
+
 ## Try it in two minutes
 
 1. Open the **white and blue house** (Ajuda, Lisbon). The listing says the metro is 8 minutes away. The AI pays 2¢ to check, learns the real walk is about half an hour, sends nobody, and $27.98 comes back.
@@ -77,10 +87,20 @@ Put your own contract on testnet with `STELLAR=stellar scripts/deploy.sh`.
 
 ```bash
 cargo test               # 16 contract tests
-npm test                 # 8 server tests
+npm test                 # 11 server tests
 ```
 
 The contract tests cover overspending, strangers, reused photos, a photo swapped after review, the same photo waiting on two jobs, a silent AI, and that every job adds up to the cent.
+
+### We tried to break it
+
+We looked for ways a real person could lose money, lose their answer or get stuck. Each one failed a test first ([`test/breaks.test.mjs`](test/breaks.test.mjs)), then was fixed.
+
+| What could go wrong | What happens now |
+| --- | --- |
+| The server restarts just after $30 is locked, and forgets the job number. The money stays in the contract. | It finds the job again on the ledger and sends the money back. We killed a real server mid-job to check: [$30.00 came home](https://stellar.expert/explorer/testnet/tx/2265ee7bbd86fd673f945a1996e7717df23d482fdea371c528d37d095d4b79a4). |
+| The renter pays for a visit, then the AI fails on the last step. No answer ever comes. | It keeps trying until the deadline, and never seals two reports. |
+| The server restarts while looking at a photo. The helper is told "still looking" forever. | The helper is asked to send it again, and it doesn't use up a try. |
 
 ## What's where
 

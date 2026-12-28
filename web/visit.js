@@ -61,7 +61,7 @@ function card(c, open) {
   else if (t) kids.push(el("img", { src: `/photos/${t.photo}`, alt: t.sees ?? "Your photo" }));
   if (c.state === "paid") kids.push(el("p", {}, t.note), el("a", { class: "receipt", href: txLink(t.tx), target: "_blank", rel: "noopener" }, "See your pay on Stellar"));
   if (open && !pic) {
-    if (t?.state === "rejected") kids.push(el("p", { class: "oops", role: "alert" }, t.again));
+    if (["rejected", "unread"].includes(t?.state)) kids.push(el("p", { class: "oops", role: "alert" }, t.again));
     if (oops.has(c.id)) kids.push(el("p", { class: "oops", role: "alert" }, oops.get(c.id)));
     const input = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: () => input.files[0] && send(c, () => shrink(input.files[0]), false) });
     const take = el("button", { class: "pill wide", onclick: () => input.click() }, "Take the photo");

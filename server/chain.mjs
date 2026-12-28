@@ -158,6 +158,10 @@ export async function readJob(id) {
   return tx.result?.unwrap ? tx.result.unwrap() : tx.result;
 }
 
+export async function count() {
+  return Number(await steady(async () => (await (await clientFor("agent")).count()).result));
+}
+
 export async function balance(address) {
   return steady(async () => (await (await clientFor("agent", USDC)).balance({ id: address })).result);
 }

@@ -8,12 +8,25 @@ import { HOMES } from "./homes.mjs";
 
 export const PRICES = { budget: 30, factCap: 0.1, perCheck: 7, deskFee: 2, visitFee: 5 };
 const HOUR = 3600;
+const UNREAD = "We could not finish looking at that one. Please send it again.";
 
 const DATA = new URL(process.env.PEEPHOLE_DATA ?? "../data/", import.meta.url);
 fs.mkdirSync(new URL("photos/", DATA), { recursive: true });
 const STORE = new URL("jobs.json", DATA);
 const jobs = new Map(fs.existsSync(STORE) ? JSON.parse(fs.readFileSync(STORE, "utf8")) : []);
 const watchers = new Map();
+const working = new Set(); // jobs this process is moving forward right now
+
+// "Busy" describes work inside a process, so it means nothing after a restart.
+// A photo we were still looking at can simply be sent again.
+for (const j of jobs.values()) {
+  for (const c of j.checks) {
+    delete c.busy;
+    if (c.state !== "looking") continue;
+    c.state = "again";
+    Object.assign(c.tries.at(-1), { state: "unread", again: UNREAD });
+  }
+}
 
 function changed(j) {
   const tmp = new URL("jobs.json.tmp", DATA);
@@ -53,7 +66,16 @@ const sha = (data) => crypto.createHash("sha256").update(data).digest();
 function fail(j, err) {
   console.error(`job ${j.id}:`, err);
   j.status = "stuck";
-  step(j, "stuck", "Something went wrong on our side. No fee is taken, and the money goes back at the deadline.");
+  step(j, "stuck", j.code
+    ? "Something went wrong on our side. We keep trying, and if we can't finish by the deadline the money left goes back with no fee."
+    : "Something went wrong on our side. No fee is taken, and your money is on its way back.");
+}
+
+// One worker per job. If it fails, the job is marked and sweep picks it up.
+async function work(j, job) {
+  if (working.has(j.id)) return;
+  working.add(j.id);
+  try { await job(); } catch (err) { fail(j, err); } finally { working.delete(j.id); }
 }
 
 const clip = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -94,7 +116,7 @@ function begin(home, needs, checks) {
   };
   jobs.set(j.id, j);
   changed(j);
-  run(j).catch((err) => fail(j, err));
+  work(j, () => run(j));
   return j;
 }
 
@@ -195,7 +217,8 @@ export async function photo(j, checkId, bytes, type, sample) {
   if (!c || j.status !== "visiting") throw new Error("This check is not open.");
   if (c.state === "paid") throw new Error("This check is already paid.");
   if (c.busy) throw new Error("Still looking at your last photo.");
-  if (c.tries.length >= 6) throw new Error("That's the most tries for one check in this demo.");
+  // Only photos we really judged count. Our own trouble never uses up a try.
+  if (c.tries.filter((t) => t.state !== "unread").length >= 6) throw new Error("That's the most tries for one check in this demo.");
   c.busy = true;
   try {
     const hash = sha(bytes);
@@ -223,14 +246,17 @@ export async function photo(j, checkId, bytes, type, sample) {
       step(j, "rejected", seen.again, { tx: done.hash, photo: name });
     }
   } catch (err) {
-    if (c.state === "looking") c.state = "again";
+    if (c.state === "looking") {
+      c.state = "again";
+      Object.assign(c.tries.at(-1), { state: "unread", again: UNREAD });
+    }
     throw err;
   } finally {
     delete c.busy;
     changed(j);
   }
   if (j.checks.every((x) => x.state === "paid") && j.status === "visiting") {
-    finish(j, "Visit completed.").catch((err) => fail(j, err));
+    work(j, () => finish(j, "Visit completed."));
   }
 }
 
@@ -241,17 +267,28 @@ async function finish(j, visit) {
     const t = c.tries.at(-1);
     return { check: c.ask, finding: t.finding, sees: t.sees, note: t.note };
   });
-  j.answer = await ai.verdict({
-    home: publicHome(j.home), needs: j.needs, facts: j.facts.map(({ tx, ...f }) => f), visit, photos,
-  });
+  // The report is saved before it is sealed, so a restart in between can never
+  // leave a fingerprint on the ledger for words we no longer have.
+  if (!j.draft) {
+    j.answer = await ai.verdict({
+      home: publicHome(j.home), needs: j.needs, facts: j.facts.map(({ tx, ...f }) => f), visit, photos,
+    });
+    j.draft = JSON.stringify({
+      job: j.job, home: j.home, needs: j.needs, facts: j.facts, answer: j.answer,
+      photos: j.checks.map((c) => ({ check: c.ask, photo: c.tries.at(-1)?.photo ?? null })),
+    });
+    changed(j);
+  }
   // The report's fingerprint goes on the ledger, so it cannot be edited later.
-  const report = JSON.stringify({
-    job: j.job, home: j.home, needs: j.needs, facts: j.facts, answer: j.answer,
-    photos: j.checks.map((c) => ({ check: c.ask, photo: c.tries.at(-1)?.photo ?? null })),
+  const hash = sha(j.draft);
+  const closed = await chain.call("agent", "finish", { id: BigInt(j.job), report: hash }).catch(async (err) => {
+    // It may already be sealed by the call a restart cut short.
+    const onLedger = err.code === 3 ? await chain.readJob(j.job) : null;
+    if (!onLedger?.report || !hash.equals(Buffer.from(onLedger.report))) throw err;
+    return { hash: null, value: chain.units(PRICES.budget) - onLedger.spent };
   });
-  const hash = sha(report);
-  const closed = await chain.call("agent", "finish", { id: BigInt(j.job), report: hash });
-  j.report = { text: report, sha256: hash.toString("hex"), tx: closed.hash };
+  j.report = { text: j.draft, sha256: hash.toString("hex"), tx: closed.hash };
+  delete j.draft;
   j.money.fee = photos.length === j.checks.length ? PRICES.visitFee : PRICES.deskFee;
   j.money.change = chain.dollars(closed.value);
   j.status = "done";
@@ -296,19 +333,63 @@ export async function refill(floor = 1500) {
   }
 }
 
-// Jobs nobody finished: once the deadline passes the contract gives the
-// money back, and photos we never judged are paid to the helper.
+// The money was locked but we stopped before writing down the job number.
+// The ledger still knows it: same renter, same deadline, still open.
+async function findLost(j) {
+  const known = new Set([...jobs.values()].map((x) => x.job));
+  const last = await chain.count();
+  for (let id = last; id > Math.max(0, last - 200); id--) {
+    if (known.has(id)) continue;
+    const found = await chain.readJob(id);
+    if (found.renter === chain.who.renter && Number(found.terms.deadline) === j.deadline) return id;
+    if (Number(found.terms.deadline) < j.deadline - HOUR) break;
+  }
+  return null;
+}
+
+// Pick up every job nobody is working on. Try again to finish a paid visit,
+// and send the money back when no visit was started or the time is up. After
+// the deadline the contract also pays the helper for photos we never judged.
 export async function sweep() {
   const now = Date.now() / 1000;
   for (const j of jobs.values()) {
-    if (!j.job || j.status === "done" || j.status === "returned" || now < j.deadline + 30) continue;
-    try {
-      const back = await chain.call("renter", "take_back", { id: BigInt(j.job) });
-      j.status = "returned";
-      j.money.change = chain.dollars(back.value);
-      step(j, "returned", `Time ran out, so $${j.money.change.toFixed(2)} went back to you. No fee.`, { tx: back.hash });
-    } catch (err) {
-      if (err.code === 3) { j.status = "returned"; changed(j); } else console.error("sweep", j.id, err.message);
+    if (["done", "returned"].includes(j.status) || working.has(j.id)) continue;
+    const late = now >= j.deadline + 30;
+    // A helper is still out there, unless every photo is already paid for.
+    if (!late && j.status === "visiting" && !j.checks.every((c) => c.state === "paid")) continue;
+    await work(j, () => rescue(j, late, now)).catch(console.error);
+  }
+}
+
+async function rescue(j, late, now) {
+  try {
+    if (!j.job) {
+      // Give a transaction that was still on its way time to land.
+      if (now < j.deadline - HOUR + 180) return;
+      j.job = await findLost(j);
+      if (!j.job) {
+        j.status = "returned";
+        j.money.change = PRICES.budget;
+        return step(j, "returned", "The money was never locked, so nothing left your wallet.");
+      }
+      changed(j);
     }
+    const settled = j.draft || j.steps.some((s) => s.kind === "no_visit") || j.checks.every((c) => c.state === "paid");
+    if (settled && !late) return await finish(j, j.code ? "Visit completed." : "No visit. A bought fact already settled it.");
+    if (j.code && !late) return;
+    const back = await chain.call("renter", "take_back", { id: BigInt(j.job) }).catch(async (err) => {
+      if (err.code !== 3) throw err;
+      return { hash: null, value: chain.units(PRICES.budget) - (await chain.readJob(j.job)).spent };
+    });
+    j.status = "returned";
+    j.money.change = chain.dollars(back.value);
+    // Photos we never judged were paid by the contract just now.
+    j.money.paidToHelper = Math.round((PRICES.budget - j.money.change - j.money.spentOnFacts) * 100) / 100;
+    step(j, "returned", `${late ? "Time ran out" : "We could not finish this one"}, so $${j.money.change.toFixed(2)} went back to you. No fee.`, { tx: back.hash });
+  } catch (err) {
+    // Stay quiet and try again in a minute.
+    j.status = "stuck";
+    changed(j);
+    console.error("rescue", j.id, err.message);
   }
 }
