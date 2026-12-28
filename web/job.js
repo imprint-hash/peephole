@@ -17,7 +17,7 @@ const side = () => (phone ? { top: 90, bottom: 60, left: 50, right: 50 } : { top
 async function openMap(home, over) {
   const here = [home.lon, home.lat];
   const jump = still || over; // a finished check has nothing to wait for
-  const { openMap: make, pin } = await import("/map.js");
+  const { openMap: make, pin, warm } = await import("/map.js");
   const made = await make("map", { center: jump ? here : [home.lon - 60, 24], zoom: jump ? 14 : 1.5, padding: side() });
   map = made.map;
   kit = { pin, maplibre: made.maplibre };
@@ -26,7 +26,8 @@ async function openMap(home, over) {
   }).setLngLat(here).addTo(map);
   if (jump) return;
   // Let the globe finish drawing before it moves, but never wait long.
-  await Promise.race([made.drawn, new Promise((done) => { setTimeout(done, 4000); })]);
+  const near = made.drawn.then(() => warm(map, home.lon, home.lat));
+  await Promise.race([near, new Promise((done) => { setTimeout(done, 6000); })]);
   map.flyTo({ center: here, zoom: 14.2, duration: 5200, curve: 1.5, padding: side(), essential: true });
   await new Promise((done) => { map.once("moveend", done); });
 }

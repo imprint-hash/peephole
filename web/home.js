@@ -322,7 +322,7 @@ async function showMap() {
   if (globe) { globe.resize(); return; }
   if (opening) return;
   opening = true;
-  const { openMap, pin } = await import("/map.js");
+  const { openMap, pin, warm } = await import("/map.js");
   const wide = !phone.matches;
   const made = await openMap("map", { center: [-34, 38], zoom: wide ? 1.95 : 1.2 }).catch(() => null);
   if (!made) { sheet.replaceChildren(el("p", {}, "The map can't open in this browser. The homes are all still here.")); sheet.hidden = false; return; }
@@ -335,6 +335,7 @@ async function showMap() {
   // The world fades in whole, and only then starts to turn.
   await Promise.race([made.drawn, new Promise((done) => { setTimeout(done, 7000); })]);
   $("#map").classList.add("ready");
+  for (const h of homes) warm(globe, h.lon, h.lat); // so every city is there when you fly to it
   const turn = () => {
     if (spinning && stage.dataset.view === "map") { const c = globe.getCenter(); globe.jumpTo({ center: [c.lng + .045, c.lat] }); }
     requestAnimationFrame(turn);

@@ -24,6 +24,21 @@ export async function openMap(container, options) {
   return { maplibre, map, drawn: new Promise((done) => { map.once("idle", done); }) };
 }
 
+// Fetches the map around a place before the camera flies there, so it never lands on blank ground.
+export async function warm(map, lon, lat) {
+  const address = map.getSource("openmaptiles")?.tiles?.[0];
+  if (!address) return;
+  const rad = (lat * Math.PI) / 180;
+  const get = (z, x, y) => fetch(address.replace("{z}", z).replace("{x}", x).replace("{y}", y)).then((r) => r.arrayBuffer());
+  const wanted = [3, 5, 7, 9, 11, 12, 13, 14].flatMap((z) => {
+    const x = ((lon + 180) / 360) * 2 ** z;
+    const y = ((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) * 2 ** z;
+    const near = (n) => (z < 11 ? [Math.floor(n)] : [Math.floor(n - .5), Math.floor(n + .5)]);
+    return near(x).flatMap((a) => near(y).map((b) => get(z, a, b)));
+  });
+  await Promise.allSettled(wanted);
+}
+
 export function pin({ text, photo, sign, onclick, label }) {
   return el(onclick ? "button" : "div", { class: `pin${sign ? " spot" : ""}`, onclick, "aria-label": label },
     el("b", {}, text), photo ? el("img", { src: photo, alt: "" }) : el("span", { class: "dot" }, icon(sign ?? "home")));
