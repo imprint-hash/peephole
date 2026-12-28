@@ -6,3 +6,4 @@ node_modules/
 .secrets/
 data/
 test_snapshots/
+.vercel

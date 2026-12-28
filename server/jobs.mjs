@@ -183,7 +183,13 @@ export async function sell(j, factId, proof) {
 
 export const photoPath = (hash) => new URL(`photos/${hash}`, DATA);
 
+// The demo server is small, so stop taking photos long before its disk fills.
+const PHOTO_ROOM = 400 * 1024 * 1024;
+const PHOTOS = new URL("photos/", DATA);
+let stored = fs.readdirSync(PHOTOS).reduce((sum, f) => sum + fs.statSync(new URL(f, PHOTOS)).size, 0);
+
 export async function photo(j, checkId, bytes, type, sample) {
+  if (stored + bytes.length > PHOTO_ROOM) throw said("This demo has run out of room for photos.");
   const i = j.checks.findIndex((c) => c.id === checkId);
   const c = j.checks[i];
   if (!c || j.status !== "visiting") throw new Error("This check is not open.");
@@ -196,6 +202,7 @@ export async function photo(j, checkId, bytes, type, sample) {
     const name = hash.toString("hex");
     const sent = await chain.call("helper", "send_photo", { id: BigInt(j.job), check: i, photo: hash });
     fs.writeFileSync(photoPath(name), bytes);
+    stored += bytes.length;
     const t = { photo: name, sample, sentTx: sent.hash, state: "looking" };
     c.tries.push(t);
     c.state = "looking";

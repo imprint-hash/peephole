@@ -1,4 +1,3 @@
-import * as maplibre from "/vendor/maplibre-gl.mjs";
 import { $, api, el, follow, post, txLink, usd } from "/kit.js";
 
 const id = location.pathname.split("/")[2];
@@ -8,42 +7,35 @@ const phone = matchMedia("(max-width: 820px)").matches;
 const { cheats } = await api("info").catch(() => ({ cheats: [] }));
 
 /* ---- the map: a globe that falls onto the home, then shows each fact ---- */
+let maplibre;
 let map;
-let ready;
+let ready; // settles once the camera has landed, or never if there is no map
 const shown = new Set();
 const side = () => (phone ? { top: 70, bottom: 60, left: 50, right: 50 } : { top: 110, bottom: 90, left: 90, right: Math.min(500, innerWidth * .42) + 90 });
 
-function openMap(home, over) {
+// The map code is big, so it loads on the side. The money and the steps never
+// wait for it, and without it the sheet still tells the whole story.
+async function openMap(home, over) {
   const here = [home.lon, home.lat];
   const jump = still || over; // a finished check has nothing to wait for
-  try {
-    map = new maplibre.Map({
-      container: "map", style: "https://tiles.openfreemap.org/styles/positron", attributionControl: false,
-      center: jump ? here : [home.lon - 70, 20], zoom: jump ? 14 : 1.4, padding: side(),
-    });
-  } catch { $("#map").remove(); return; } // no WebGL: the sheet still tells the whole story
-  map.addControl(new maplibre.AttributionControl({ compact: true }), "bottom-left");
-  ready = new Promise((done) => {
-    map.on("style.load", () => map.setProjection({ type: "globe" }));
-    map.on("load", () => {
-      new maplibre.Marker({ element: el("div", { class: "pin" }, home.own ? "Your home" : home.rent.replace(" a month", "")), anchor: "left" }).setLngLat(here).addTo(map);
-      if (jump) return done();
-      let gone = false;
-      const fly = () => {
-        if (gone) return;
-        gone = true;
-        map.flyTo({ center: here, zoom: 14, duration: 5200, curve: 1.5, padding: side(), essential: true });
-        map.once("moveend", done);
-      };
-      // Let the globe finish drawing before it moves, but never wait long.
-      map.once("idle", fly);
-      setTimeout(fly, 4000);
-    });
+  maplibre = await import("/vendor/maplibre-gl.mjs");
+  map = new maplibre.Map({
+    container: "map", style: "https://tiles.openfreemap.org/styles/positron", attributionControl: false,
+    center: jump ? here : [home.lon - 70, 20], zoom: jump ? 14 : 1.4, padding: side(),
   });
+  map.addControl(new maplibre.AttributionControl({ compact: true }), "bottom-left");
+  map.on("style.load", () => map.setProjection({ type: "globe" }));
+  await new Promise((done) => { map.on("load", done); });
+  new maplibre.Marker({ element: el("div", { class: "pin" }, home.own ? "Your home" : home.rent.replace(" a month", "")), anchor: "left" }).setLngLat(here).addTo(map);
+  if (jump) return;
+  // Let the globe finish drawing before it moves, but never wait long.
+  await Promise.race([new Promise((done) => { map.once("idle", done); }), new Promise((done) => { setTimeout(done, 4000); })]);
+  map.flyTo({ center: here, zoom: 14, duration: 5200, curve: 1.5, padding: side(), essential: true });
+  await new Promise((done) => { map.once("moveend", done); });
 }
 
 async function showFact(home, s) {
-  if (!map || !s.to || shown.has(s.fact)) return;
+  if (!s.to || shown.has(s.fact)) return;
   shown.add(s.fact);
   await ready;
   const a = [home.lon, home.lat];
@@ -187,7 +179,10 @@ function cheat(v) {
 try {
   const first = await api(`jobs/${id}`);
   frame(first);
-  openMap(first.home, first.status === "done" || first.status === "returned");
+  ready = openMap(first.home, first.status === "done" || first.status === "returned").catch(() => {
+    $("#map").remove();
+    return new Promise(() => {});
+  });
   const paint = (v) => { money(v); helper(v); steps(v); answer(v); cheat(v); };
   paint(first);
   const stop = follow(id, (v) => { paint(v); if (v.status === "done" || v.status === "returned") stop(); });

@@ -4,7 +4,7 @@
 
 It's the AI that knows when **not** to spend your money.
 
-- **Live:** LIVE_URL (no wallet, no sign-up, test money)
+- **Live:** https://peephole-stellar.vercel.app (no wallet, no sign-up, test money)
 - **Contract on Stellar testnet:** [`CALNJSIN26O6XCPYVRXRNFSJWUT6RBKRXL5VURU7A5NABPMMY7Z7N7JZ`](https://stellar.expert/explorer/testnet/contract/CALNJSIN26O6XCPYVRXRNFSJWUT6RBKRXL5VURU7A5NABPMMY7Z7N7JZ)
 
 ## Try it in two minutes
