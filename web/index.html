@@ -4,37 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Peephole</title>
-<meta name="description" content="An AI checks a faraway home before you pay a deposit, and knows when not to spend your money.">
+<meta name="description" content="Found a home in another city? An AI checks it before you pay a deposit, and only spends your money when it has to.">
 <link rel="icon" href="/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/doors.css">
+<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/vendor/maplibre-gl.css"><link rel="stylesheet" href="/home.css">
 </head>
 <body>
-<main class="hall" id="hall">
+<main id="stage" class="stage" data-view="homes">
+  <div id="map" class="map" aria-label="Homes on the map" hidden></div>
+  <p class="loading" role="status">Drawing the map…</p>
   <header class="top">
     <a class="brand" href="/"><span class="lens" aria-hidden="true"></span>Peephole</a>
-    <button class="pill quiet back" id="back" hidden>Back to the doors</button>
-    <a class="pill quiet" id="how-link" href="#how">How it works</a>
+    <div class="tabs" id="cities" role="group" aria-label="City"></div>
+    <a class="link how-link" href="#how">How it works</a>
   </header>
-  <div class="hello" id="hello">
+  <section class="hello">
     <h1>Look before you pay.</h1>
-    <p>An AI checks a home in another city for you, and only spends your money when it has to.</p>
-  </div>
-  <div class="rail" id="rail" role="list" aria-label="Homes to check"></div>
-  <div class="floor" aria-hidden="true"></div>
-  <div class="caption" id="caption" aria-live="polite"></div>
-  <section class="panel" id="panel" aria-live="polite" hidden></section>
+    <div class="find">
+      <form class="search" id="search" role="search">
+        <span id="search-icon"></span>
+        <input id="q" aria-label="Address you want checked" placeholder="Search any address" autocomplete="off" maxlength="160">
+        <button class="round dark" aria-label="Search"></button>
+      </form>
+      <div class="places" id="places" hidden></div>
+      <p>An AI checks it for you, and only spends your money when it has to.</p>
+    </div>
+  </section>
+  <div class="rail" id="rail"></div>
+  <section class="detail" id="detail" hidden></section>
+  <section class="mapsheet" id="mapsheet" hidden></section>
+  <nav class="dock" id="dock" aria-label="Views"></nav>
 </main>
 <section class="how" id="how">
   <h2>You lock $30. It spends as little as it can.</h2>
-  <div class="cols">
-    <div><strong class="num">1¢ to 2¢</strong><h3>Buy a fact first</h3><p>How far is the metro, really? If a cheap fact breaks one of your must-haves, it stops there.</p></div>
-    <div><strong class="num">$7 a check</strong><h3>Send someone only if needed</h3><p>A local helper takes the photos you need. Each has to show a number that didn't exist until they were hired.</p></div>
-    <div><strong class="num">The rest</strong><h3>Comes back to you</h3><p>You get a straight answer and your change, in the same moment. The AI can't overspend or pay anyone you didn't approve.</p></div>
-  </div>
-  <p class="honest">This is a working demo on Stellar's test network. The money is test money, the four homes are invented, and the photos on them are samples. The map facts are real. A real launch would need ID checks for helpers.</p>
-  <p class="note">Facts and maps: © OpenStreetMap contributors.</p>
+  <ol>
+    <li><span class="chip num">1¢ to 2¢ each</span><h3>It buys facts first</h3><p>How far is the metro, really? If one cheap fact breaks a must-have, it stops there.</p></li>
+    <li><span class="chip num">$7 a photo</span><h3>It sends someone only if needed</h3><p>A local helper takes the photos you need. Each must show a number that didn't exist until they were hired.</p></li>
+    <li><span class="chip num">The rest is yours</span><h3>You get an answer and your change</h3><p>Rent it, fix first, or walk away. The AI can't overspend or pay anyone you didn't approve.</p></li>
+  </ol>
+  <p class="note">This is a working demo on Stellar's test network. The money is test money. The four homes are invented and their pictures are AI-made. The map facts are real. A real launch would need ID checks for helpers. Maps and facts: © OpenStreetMap contributors.</p>
 </section>
-<script type="module" src="/doors.js"></script>
+<script type="module" src="/home.js"></script>
 </body>
 </html>

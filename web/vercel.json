@@ -5,7 +5,7 @@
     { "source": "/photos/:hash", "destination": "https://peephole.16-192-237-212.sslip.io/photos/:hash" },
     { "source": "/job/:id", "destination": "/job.html" },
     { "source": "/visit/:key", "destination": "/visit.html" },
-    { "source": "/proof/:id", "destination": "/proof.html" }
+    { "source": "/proof/:id", "destination": "/job.html" }
   ],
   "headers": [
     {

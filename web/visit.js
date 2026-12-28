@@ -17,9 +17,9 @@ async function sample(id, code) {
   const g = c.getContext("2d");
   g.drawImage(img, 0, 0, 1200, 900);
   const [x, y, size, turn] = PAPER[id];
-  await document.fonts.load(`700 ${size}px "Bricolage Grotesque"`).catch(() => {});
+  await document.fonts.load(`700 ${size}px Urbanist`).catch(() => {});
   g.translate(x, y); g.rotate(turn);
-  g.font = `700 ${size}px "Bricolage Grotesque", sans-serif`;
+  g.font = `700 ${size}px Urbanist, sans-serif`;
   g.fillStyle = "#20254f"; g.textAlign = "center"; g.textBaseline = "middle";
   g.fillText(String(code), 0, 0);
   return toJpg(c);
@@ -68,8 +68,8 @@ function card(c, open) {
     const acts = [input];
     if (PAPER[c.id]) {
       acts.push(el("button", { class: "pill wide", onclick: () => send(c, () => sample(c.id, view.code), true) }, "Use a sample photo"),
-        el("button", { class: "pill quiet wide", onclick: () => send(c, () => sample(c.id, 1000 + ((view.code + 3571) % 9000)), true) }, "Cheat: send an old photo"));
-      take.classList.add("quiet");
+        el("button", { class: "pill light wide", onclick: () => send(c, () => sample(c.id, 1000 + ((view.code + 3571) % 9000)), true) }, "Cheat: send an old photo"));
+      take.classList.add("light");
     }
     acts.push(take);
     kids.push(el("div", { class: "acts" }, acts));
@@ -89,8 +89,9 @@ function draw() {
   }
   const next = v.checks.findIndex((c) => c.state !== "paid");
   root.replaceChildren(
-    el("div", {}, el("h1", {}, v.home.title), el("p", { class: "note" }, "You're playing the local helper. You're paid the moment each photo passes.")),
-    el("div", { class: "number" }, "Write this on paper and keep it in every photo", el("b", { class: "num" }, String(v.code))),
+    el("div", { class: `front ${v.home.own ? "bare" : ""}` }, v.home.own ? null : el("img", { src: `/homes/${v.home.id}-house.jpg`, alt: "" }),
+      el("div", {}, el("h1", {}, v.home.title), el("p", {}, "You're the local helper. You're paid the moment each photo passes."))),
+    el("div", { class: "number" }, el("span", {}, "Write this on paper and keep it in every photo"), el("b", { class: "num" }, String(v.code))),
     ...v.checks.map((c, i) => card(c, i === next)));
 }
 

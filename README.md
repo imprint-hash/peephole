@@ -9,9 +9,9 @@ It's the AI that knows when **not** to spend your money.
 
 ## Try it in two minutes
 
-1. Open the **blue door** (Ajuda, Lisbon). The listing says the metro is 8 minutes away. The AI pays 2¢ to check, learns the real walk is about half an hour, sends nobody, and $27.98 comes back.
-2. Open the **yellow door** (Arroios, Lisbon). The metro is close, so a visit is worth it. You play the helper: press **Cheat: send an old photo** first and watch it fail, then use the sample photos.
-3. Open the door marked **Yours** and check any address, with your own must-haves. The AI writes the checks.
+1. Open the **white and blue house** (Ajuda, Lisbon). The listing says the metro is 8 minutes away. The AI pays 2¢ to check, learns the real walk is about half an hour, sends nobody, and $27.98 comes back.
+2. Open the **yellow house** (Arroios, Lisbon). The metro is close, so a visit is worth it. You play the helper: press **Cheat: send an old photo** first and watch it fail, then use the sample photos.
+3. Type any address into the search bar and check it, with your own must-haves. The AI writes the checks.
 4. On any check, press **Try to cheat it**. Each button asks the live contract to break its own rules.
 
 ## How it works

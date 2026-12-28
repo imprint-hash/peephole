@@ -78,7 +78,7 @@ const said = (text) => Object.assign(new Error(text), { status: 400 });
 export function start(homeId) {
   const home = HOMES.find((h) => h.id === homeId);
   if (!home) throw said("Pick one of the homes.");
-  const { needs, checks, ...listing } = home;
+  const { needs, checks, tiles, ...listing } = home;
   return begin(listing, needs, checks);
 }
 

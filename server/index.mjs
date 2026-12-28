@@ -167,7 +167,7 @@ http.createServer(async (req, res) => {
     }
     const pages = { "/": "index.html" };
     const name = pages[url.pathname]
-      ?? (url.pathname.startsWith("/visit/") ? "visit.html" : url.pathname.startsWith("/job/") ? "job.html" : url.pathname.startsWith("/proof/") ? "proof.html" : url.pathname.slice(1));
+      ?? (url.pathname.startsWith("/visit/") ? "visit.html" : /^\/(job|proof)\//.test(url.pathname) ? "job.html" : url.pathname.slice(1));
     const full = path.resolve(WEB, name);
     const type = TYPES[path.extname(full)];
     if (!full.startsWith(WEB) || !type) return json(res, 404, { error: "Not found." });
