@@ -6,7 +6,7 @@ import { rpc, scValToNative, xdr, contract as sc } from "@stellar/stellar-sdk";
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8"));
 const live = read("deployment.json");
-const { people, jobs } = read("receipts.json");
+const { people, jobs, cash_out: cash } = read("receipts.json");
 const HORIZON = "https://horizon-testnet.stellar.org";
 const server = new rpc.Server(live.rpc);
 const cents = (usd) => Math.round(usd * 1e7);
@@ -72,6 +72,11 @@ for (const j of jobs) {
   const flow = (to) => j.steps.flatMap((s) => s[3]).filter((m) => (m[1] === "contract") === to).reduce((n, m) => n + cents(m[2]), 0);
   if (j.steps[0][1] === "open") say(flow(true) === flow(false), `Money in equals money out: $${flow(true) / 1e7}`);
 }
+
+console.log("\nCashing out");
+const [out] = (await steady(async () => (await fetch(`${HORIZON}/transactions/${cash.tx}/operations`, { signal: AbortSignal.timeout(15_000) })).json()))._embedded.records;
+say(out.transaction_successful && out.type === "payment" && out.asset_code === "USDC" && out.from === people.helper
+  && out.to === cash.to && cents(Number(out.amount)) === cents(cash.usd), `${cash.title}  ${cash.tx.slice(0, 8)}…`);
 
 console.log(`\n${good} checks passed, ${bad} failed.`);
 process.exitCode = bad ? 1 : 0;

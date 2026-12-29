@@ -7,6 +7,7 @@
     "helper": "GBNU7TWNFHFCZMJ74WR3HM6SZR2L5BDEJWRHCL5543CFQLZV6OBXOZG3",
     "fees": "GBBGXUATYM5KWPJN3GATPA777N6STM5RQB3EEKALQ6B3S3AJMEM2OAVU"
   },
+  "cash_out": { "title": "Helper turns $7 of pay into cash (practice service)", "tx": "6e311c9204188ae97a6cbbfb1045f8b3dfbd00878e5dc01788c018a85bb78c35", "to": "GBN4NNCDGJO4XW4KQU3CBIESUJWFVBUZPOKUZHT7W7WRB7CWOA7BXVQF", "usd": 7 },
   "jobs": [
     { "title": "Arroios, Lisbon: a full visit, answer \"fix first\"", "job": 11, "report": "04a541d5ffb42a479de4519c14265a9b2aff8889a56d43fe46f109ca79d054e1", "steps": [
       ["Renter locks $30", "open", "f37330d14b510111ac25acb2f8e256c92f408eb1cf02a8f8b22c7e01064ee074", [["renter", "contract", 30]]],

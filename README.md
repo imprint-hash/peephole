@@ -17,7 +17,7 @@ No key, no wallet, no account. This reads every receipt back from Stellar and ne
 npm ci && npm run verify
 ```
 
-It checks 16 transactions from two finished checks and one rescue: who called what, who was paid, how much, and that money in equals money out. It also compares the live contract with the source. GitHub runs it on every push, rebuilds the contract, and confirms it is **the same as the live one, byte for byte**.
+It checks 17 transactions from two finished checks, one rescue and one cash-out: who called what, who was paid, how much, and that money in equals money out. It also compares the live contract with the source. GitHub runs it on every push, rebuilds the contract, and confirms it is **the same as the live one, byte for byte**.
 
 | What happened | Transaction |
 |---|---|
@@ -28,6 +28,7 @@ It checks 16 transactions from two finished checks and one rescue: who called wh
 | Photo with the wrong number turned down | [6b601017…](https://stellar.expert/explorer/testnet/tx/6b6010173f5ff8b37992a74b9863487cd68d582c063bd8be8cf81404f6eb5e7d) |
 | Helper paid $7 for a good photo | [24cb82e9…](https://stellar.expert/explorer/testnet/tx/24cb82e9450e9cd3c6b188ff4d07bb323937fa2a4d42d1e56c668d444ae66477) |
 | Report saved and change returned | [78f890f4…](https://stellar.expert/explorer/testnet/tx/78f890f45141b67265ee0ce9f89688749a47a7133e1b0a65eed231d5d885fea8) |
+| Helper turns $7 of pay into cash, practice service | [6e311c92…](https://stellar.expert/explorer/testnet/tx/6e311c9204188ae97a6cbbfb1045f8b3dfbd00878e5dc01788c018a85bb78c35) |
 | Our server killed mid-job, all $30 sent back | [2265ee7b…](https://stellar.expert/explorer/testnet/tx/2265ee7bbd86fd673f945a1996e7717df23d482fdea371c528d37d095d4b79a4) |
 | Berlin: 1¢ fact, no visit, $27.99 back | [7d0623bb…](https://stellar.expert/explorer/testnet/tx/7d0623bbe268ae42d8a51e37114e5eb3d0e1a1eca86564754ee2281d3aafa291) |
 
@@ -80,6 +81,7 @@ The AI decides. The contract holds the money and has the final say.
 You can't hand an AI your bank card. Here it gets a budget with rules it can't break. The same job pays 2 cents to a data seller and $7 at a time to a person in another country, in seconds, in USDC. Card fees alone would be bigger than the 2 cents.
 
 Facts are sold the way HTTP always meant to: the seller answers `402 Payment Required` with a price, the AI pays through the contract, and the seller reads the ledger before handing over the answer. A payment works once, for that one question.
+- **The helper can leave crypto.** They are an ordinary person, so after a visit they can press "Turn $7 into cash". It uses Stellar's cash-out standards (SEP-10 and SEP-24) with the public practice service run by the Stellar Development Foundation. No real cash comes out yet. Real partners on Stellar use the same standards, so connecting one is the next step, not a rebuild.
 
 ## Who pays, and for what
 
@@ -119,8 +121,8 @@ Put your own contract on testnet with `STELLAR=stellar scripts/deploy.sh`.
 
 ```bash
 cargo test               # 32 contract tests
-npm test                 # 15 server tests
-npm run verify           # 25 checks against Stellar itself
+npm test                 # 19 server tests
+npm run verify           # 26 checks against Stellar itself
 ```
 
 The contract tests cover overspending, strangers, reused photos, a photo swapped after review, the same photo waiting on two jobs, a silent AI, exact limits and deadlines, and that every job adds up to the cent. Four of them make 7,500 random moves, many not allowed, and check after each one that no money is lost and nobody outside the approved list is ever paid.
@@ -144,6 +146,7 @@ We looked for ways a real person could lose money, lose their answer or get stuc
 | `server/ai.mjs` | The four AI decisions, with strict answer shapes |
 | `server/facts.mjs` | The fact seller, on OpenStreetMap data |
 | `server/chain.mjs` | Everything that touches Stellar |
+| `server/cash.mjs` | The helper's cash-out, using Stellar's SEP-10 and SEP-24 standards |
 | `server/practice.mjs` | Plain rules that stand in for the AI when there is no key |
 | `scripts/verify.mjs` | Checks our claims against Stellar |
 | `web/` | The site, in plain HTML, CSS and JavaScript |
