@@ -81,7 +81,8 @@ The AI decides. The contract holds the money and has the final say.
 You can't hand an AI your bank card. Here it gets a budget with rules it can't break. The same job pays 2 cents to a data seller and $7 at a time to a person in another country, in seconds, in USDC. Card fees alone would be bigger than the 2 cents.
 
 Facts are sold the way HTTP always meant to: the seller answers `402 Payment Required` with a price, the AI pays through the contract, and the seller reads the ledger before handing over the answer. A payment works once, for that one question.
-- **The helper can leave crypto.** They are an ordinary person, so after a visit they can press "Turn $7 into cash". It uses Stellar's cash-out standards (SEP-10 and SEP-24) with the public practice service run by the Stellar Development Foundation. No real cash comes out yet. Real partners on Stellar use the same standards, so connecting one is the next step, not a rebuild.
+
+**The helper can leave crypto.** They are an ordinary person, so after a visit they can press "Turn $7 into cash". It uses Stellar's cash-out standards (SEP-10 and SEP-24) with the public practice service run by the Stellar Development Foundation. No real cash comes out yet. Real partners on Stellar use the same standards, so connecting one is the next step, not a rebuild.
 
 ## Who pays, and for what
 
