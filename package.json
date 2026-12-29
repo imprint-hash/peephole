@@ -9,7 +9,9 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "start": "node server/index.mjs",
-    "test": "node --test --experimental-test-module-mocks"
+    "test": "node --test --experimental-test-module-mocks",
+    "practice": "PEEPHOLE_PRACTICE=1 node server/index.mjs",
+    "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",

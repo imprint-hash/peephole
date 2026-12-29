@@ -54,3 +54,6 @@ button, summary { cursor: pointer; }
 .pin.spot img, .pin.spot .dot { width: 46px; height: 46px; background: var(--route); }
 .maplibregl-ctrl-attrib { font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+.practice { position: fixed; left: 50%; bottom: 0; z-index: 60; transform: translateX(-50%); width: max-content; max-width: 100%; margin: 0; padding: 7px 18px; border-radius: 14px 14px 0 0; background: #ffe9b8; color: #4a3608; font-size: 14px; }
+body:has(.practice) .dock { margin-bottom: 26px; } @media (max-width: 820px) { body:has(.practice) .dock { margin-bottom: 44px; } }

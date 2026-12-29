@@ -1,11 +1,35 @@
 # Peephole
 
+[![checks](https://github.com/imprint-hash/peephole/actions/workflows/checks.yml/badge.svg)](https://github.com/imprint-hash/peephole/actions/workflows/checks.yml)
+
 **Look before you pay.** You found a home in a city you can't visit. Give Peephole $30 and an AI finds out if it's worth renting. It buys cheap facts first, pays a local person to visit only if it has to, and returns the change with a straight answer: *rent it*, *fix first* or *walk away*.
 
 It's the AI that knows when **not** to spend your money.
 
 - **Live:** https://peephole-stellar.vercel.app (no wallet, no sign-up, test money)
 - **Contract on Stellar testnet:** [`CALNJSIN26O6XCPYVRXRNFSJWUT6RBKRXL5VURU7A5NABPMMY7Z7N7JZ`](https://stellar.expert/explorer/testnet/contract/CALNJSIN26O6XCPYVRXRNFSJWUT6RBKRXL5VURU7A5NABPMMY7Z7N7JZ)
+
+## Check our claims yourself
+
+No key, no wallet, no account. This reads every receipt back from Stellar and never talks to our server:
+
+```bash
+npm ci && npm run verify
+```
+
+It checks 16 transactions from two finished checks and one rescue: who called what, who was paid, how much, and that money in equals money out. It also compares the live contract with the source. GitHub runs it on every push, rebuilds the contract, and confirms it is **the same as the live one, byte for byte**.
+
+| What happened | Transaction |
+|---|---|
+| Contract deployed | [f5ee4eda…](https://stellar.expert/explorer/testnet/tx/f5ee4edaa761fd6e9a2a08bf9e4aa8bb896b264a5337bc2719ae727835543cce) |
+| $30 locked for Arroios | [f37330d1…](https://stellar.expert/explorer/testnet/tx/f37330d14b510111ac25acb2f8e256c92f408eb1cf02a8f8b22c7e01064ee074) |
+| AI pays 2¢ for the metro fact | [1eb07b7a…](https://stellar.expert/explorer/testnet/tx/1eb07b7ad61ecbb90386e7468c6f254500be8dc090cf12fcc6e8cb40cac472a6) |
+| Helper hired, number created | [0d46cbb9…](https://stellar.expert/explorer/testnet/tx/0d46cbb9ae18177d668a65d48da5ab2deb1b9f6d1d0fdc76e738656a2709cc40) |
+| Photo with the wrong number turned down | [6b601017…](https://stellar.expert/explorer/testnet/tx/6b6010173f5ff8b37992a74b9863487cd68d582c063bd8be8cf81404f6eb5e7d) |
+| Helper paid $7 for a good photo | [24cb82e9…](https://stellar.expert/explorer/testnet/tx/24cb82e9450e9cd3c6b188ff4d07bb323937fa2a4d42d1e56c668d444ae66477) |
+| Report saved and change returned | [78f890f4…](https://stellar.expert/explorer/testnet/tx/78f890f45141b67265ee0ce9f89688749a47a7133e1b0a65eed231d5d885fea8) |
+| Our server killed mid-job, all $30 sent back | [2265ee7b…](https://stellar.expert/explorer/testnet/tx/2265ee7bbd86fd673f945a1996e7717df23d482fdea371c528d37d095d4b79a4) |
+| Berlin: 1¢ fact, no visit, $27.99 back | [7d0623bb…](https://stellar.expert/explorer/testnet/tx/7d0623bbe268ae42d8a51e37114e5eb3d0e1a1eca86564754ee2281d3aafa291) |
 
 ## The problem
 
@@ -57,18 +81,18 @@ You can't hand an AI your bank card. Here it gets a budget with rules it can't b
 
 Facts are sold the way HTTP always meant to: the seller answers `402 Payment Required` with a price, the AI pays through the contract, and the seller reads the ledger before handing over the answer. A payment works once, for that one question.
 
-## Proof on testnet
+## Who pays, and for what
 
-| What happened | Transaction |
-|---|---|
-| Contract deployed | [f5ee4eda…](https://stellar.expert/explorer/testnet/tx/f5ee4edaa761fd6e9a2a08bf9e4aa8bb896b264a5337bc2719ae727835543cce) |
-| $30 locked for Arroios | [f37330d1…](https://stellar.expert/explorer/testnet/tx/f37330d14b510111ac25acb2f8e256c92f408eb1cf02a8f8b22c7e01064ee074) |
-| AI pays 2¢ for the metro fact | [1eb07b7a…](https://stellar.expert/explorer/testnet/tx/1eb07b7ad61ecbb90386e7468c6f254500be8dc090cf12fcc6e8cb40cac472a6) |
-| Helper hired, number created | [0d46cbb9…](https://stellar.expert/explorer/testnet/tx/0d46cbb9ae18177d668a65d48da5ab2deb1b9f6d1d0fdc76e738656a2709cc40) |
-| Photo with the wrong number turned down | [6b601017…](https://stellar.expert/explorer/testnet/tx/6b6010173f5ff8b37992a74b9863487cd68d582c063bd8be8cf81404f6eb5e7d) |
-| Helper paid $7 for a good photo | [24cb82e9…](https://stellar.expert/explorer/testnet/tx/24cb82e9450e9cd3c6b188ff4d07bb323937fa2a4d42d1e56c668d444ae66477) |
-| Report saved and change returned | [78f890f4…](https://stellar.expert/explorer/testnet/tx/78f890f45141b67265ee0ce9f89688749a47a7133e1b0a65eed231d5d885fea8) |
-| Berlin: 1¢ fact, no visit, $27.99 back | [7d0623bb…](https://stellar.expert/explorer/testnet/tx/7d0623bbe268ae42d8a51e37114e5eb3d0e1a1eca86564754ee2281d3aafa291) |
+The renter pays. The contract only releases our fee when an answer is delivered.
+
+| | No visit needed | Full visit, 3 photos |
+|---|---|---|
+| Facts | about 2¢ | about 2¢ |
+| Local helper | $0 | $21 |
+| Our fee | $2 | $5 |
+| Back to the renter | about $27.98 | about $3.98 |
+
+The first people we want are those moving for a job, who can't take a day off to fly over and look. Companies that relocate staff could pay for them later. We haven't tested these prices with real renters or helpers yet.
 
 ## Run it yourself
 
@@ -77,8 +101,16 @@ You need Node 22 or newer. To rebuild the contract you also need Rust and the [S
 ```bash
 npm ci
 npm run setup            # makes six testnet wallets and fills them with test money
-export SERV_KEY=...      # an OpenServ inference key, for the AI
-npm start                # http://127.0.0.1:8787
+npm run practice         # http://127.0.0.1:8787, no AI key needed
+```
+
+**Practice mode** uses simple written rules in place of the AI, and says so on screen. The contract, the payments and the map facts are real. It knows the four sample homes and the sample photos.
+
+For the real AI, use an OpenServ inference key:
+
+```bash
+export SERV_KEY=...
+npm start
 ```
 
 Put your own contract on testnet with `STELLAR=stellar scripts/deploy.sh`.
@@ -86,11 +118,12 @@ Put your own contract on testnet with `STELLAR=stellar scripts/deploy.sh`.
 ### Tests
 
 ```bash
-cargo test               # 16 contract tests
-npm test                 # 11 server tests
+cargo test               # 32 contract tests
+npm test                 # 15 server tests
+npm run verify           # 25 checks against Stellar itself
 ```
 
-The contract tests cover overspending, strangers, reused photos, a photo swapped after review, the same photo waiting on two jobs, a silent AI, and that every job adds up to the cent.
+The contract tests cover overspending, strangers, reused photos, a photo swapped after review, the same photo waiting on two jobs, a silent AI, exact limits and deadlines, and that every job adds up to the cent. Four of them make 7,500 random moves, many not allowed, and check after each one that no money is lost and nobody outside the approved list is ever paid.
 
 ### We tried to break it
 
@@ -111,6 +144,8 @@ We looked for ways a real person could lose money, lose their answer or get stuc
 | `server/ai.mjs` | The four AI decisions, with strict answer shapes |
 | `server/facts.mjs` | The fact seller, on OpenStreetMap data |
 | `server/chain.mjs` | Everything that touches Stellar |
+| `server/practice.mjs` | Plain rules that stand in for the AI when there is no key |
+| `scripts/verify.mjs` | Checks our claims against Stellar |
 | `web/` | The site, in plain HTML, CSS and JavaScript |
 
 ## Honest limits

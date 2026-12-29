@@ -37,7 +37,7 @@ async function shrink(file) {
   } catch { throw new Error("We could not open that picture. Try a JPG or PNG."); } finally { URL.revokeObjectURL(url); }
 }
 
-async function send(check, make, isSample) {
+async function send(check, make, number) {
   oops.delete(check.id);
   try {
     const blob = await make();
@@ -45,7 +45,7 @@ async function send(check, make, isSample) {
     draw();
     view = await api(`jobs/${view.id}/photo/${check.id}`, {
       method: "POST", body: blob,
-      headers: { "content-type": "image/jpeg", "x-helper-key": key, ...(isSample ? { "x-sample": "1" } : {}) },
+      headers: { "content-type": "image/jpeg", "x-helper-key": key, ...(number ? { "x-sample": String(number) } : {}) },
     });
   } catch (err) { oops.set(check.id, err.message); }
   busy.delete(check.id);
@@ -63,12 +63,12 @@ function card(c, open) {
   if (open && !pic) {
     if (["rejected", "unread"].includes(t?.state)) kids.push(el("p", { class: "oops", role: "alert" }, t.again));
     if (oops.has(c.id)) kids.push(el("p", { class: "oops", role: "alert" }, oops.get(c.id)));
-    const input = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: () => input.files[0] && send(c, () => shrink(input.files[0]), false) });
+    const input = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: () => input.files[0] && send(c, () => shrink(input.files[0])) });
     const take = el("button", { class: "pill wide", onclick: () => input.click() }, "Take the photo");
     const acts = [input];
     if (PAPER[c.id]) {
-      acts.push(el("button", { class: "pill wide", onclick: () => send(c, () => sample(c.id, view.code), true) }, "Use a sample photo"),
-        el("button", { class: "pill light wide", onclick: () => send(c, () => sample(c.id, 1000 + ((view.code + 3571) % 9000)), true) }, "Cheat: send an old photo"));
+      acts.push(el("button", { class: "pill wide", onclick: () => send(c, () => sample(c.id, view.code), view.code) }, "Use a sample photo"),
+        el("button", { class: "pill light wide", onclick: () => { const old = 1000 + ((view.code + 3571) % 9000); send(c, () => sample(c.id, old), old); } }, "Cheat: send an old photo"));
       take.classList.add("light");
     }
     acts.push(take);

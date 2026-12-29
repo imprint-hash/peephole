@@ -1,10 +1,11 @@
-import { $, api, cityPhoto, el, follow, icon, post, price, txLink, usd } from "/kit.js";
+import { $, api, cityPhoto, el, follow, icon, post, practiceNote, price, txLink, usd } from "/kit.js";
 
 const id = location.pathname.split("/")[2];
 const sheet = $("#sheet");
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const phone = matchMedia("(max-width: 820px)").matches;
-const { cheats } = await api("info").catch(() => ({ cheats: [] }));
+const { cheats, practice } = await api("info").catch(() => ({ cheats: [] }));
+practiceNote(practice);
 
 /* ---- the map: a globe that falls onto the home, then shows each fact ---- */
 let map;

@@ -1,10 +1,14 @@
 // One job from "here is $30" to "here is your answer and your change".
 import crypto from "node:crypto";
 import fs from "node:fs";
-import * as ai from "./ai.mjs";
 import * as chain from "./chain.mjs";
 import { MENU, lookUp, requestId } from "./facts.mjs";
 import { HOMES } from "./homes.mjs";
+
+// Practice mode needs no AI key: simple written rules stand in for the model.
+// The money, the contract and the map facts stay real.
+export const PRACTICE = Boolean(process.env.PEEPHOLE_PRACTICE);
+const ai = PRACTICE ? await import("./practice.mjs") : await import("./ai.mjs");
 
 export const PRICES = { budget: 30, factCap: 0.1, perCheck: 7, deskFee: 2, visitFee: 5 };
 const HOUR = 3600;
@@ -210,7 +214,7 @@ const PHOTO_ROOM = 400 * 1024 * 1024;
 const PHOTOS = new URL("photos/", DATA);
 let stored = fs.readdirSync(PHOTOS).reduce((sum, f) => sum + fs.statSync(new URL(f, PHOTOS)).size, 0);
 
-export async function photo(j, checkId, bytes, type, sample) {
+export async function photo(j, checkId, bytes, type, sample, drawn) {
   if (stored + bytes.length > PHOTO_ROOM) throw said("This demo has run out of room for photos.");
   const i = j.checks.findIndex((c) => c.id === checkId);
   const c = j.checks[i];
@@ -232,6 +236,7 @@ export async function photo(j, checkId, bytes, type, sample) {
     step(j, "photo", `Photo received: ${c.ask.toLowerCase()}.`, { tx: sent.hash, photo: name });
 
     const seen = await ai.judgePhoto({
+      ...(PRACTICE && { id: c.id, drawn }),
       check: c.ask, code: j.code, dataUrl: `data:${type};base64,${bytes.toString("base64")}`,
     });
     Object.assign(t, { sees: seen.sees, codeOk: seen.codeOk, finding: seen.finding, note: seen.note, again: seen.again });

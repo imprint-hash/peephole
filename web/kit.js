@@ -37,6 +37,9 @@ export function icon(name) {
 export const cityPhoto = (city) => `/cities/${String(city).toLowerCase().replace(/[^a-z]/g, "")}.jpg`;
 export const price = (rent) => String(rent).replace(" a month", "");
 
+// Said plainly on screen whenever no real AI is behind the answers.
+export const practiceNote = (on) => on && document.body.append(el("p", { class: "practice" }, "Practice mode: simple rules stand in for the AI. The contract and the map facts are real."));
+
 export const $ = (s, root = document) => root.querySelector(s);
 export const usd = (n) => `$${Number(n).toFixed(2)}`;
 export const txLink = (hash) => `https://stellar.expert/explorer/testnet/tx/${encodeURIComponent(hash)}`;

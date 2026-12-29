@@ -1,0 +1,43 @@
+name: checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    name: Contract tests, then rebuild and compare with the live one
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal --target wasm32v1-none && rustup default 1.100.0
+      - run: cargo test --locked
+      - name: Get the Stellar CLI
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libdbus-1-3 libudev1
+          curl -fsSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz | tar xz
+      - run: ./stellar contract build
+      - name: Same bytes as the live contract
+        run: echo "$(node -p 'require("./deployment.json").wasm_sha256')  target/wasm32v1-none/release/peephole.wasm" | sha256sum --check
+  server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+  receipts:
+    name: Check every receipt against Stellar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run verify

@@ -1,4 +1,4 @@
-import { $, api, cityPhoto, el, icon, post, price } from "/kit.js";
+import { $, api, cityPhoto, el, icon, post, practiceNote, price } from "/kit.js";
 
 const stage = $("#stage");
 const rail = $("#rail");
@@ -6,10 +6,11 @@ const detail = $("#detail");
 const sheet = $("#mapsheet");
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const phone = matchMedia("(max-width: 820px)");
-const { homes } = await api("info").catch((err) => {
+const { homes, practice } = await api("info").catch((err) => {
   rail.append(el("p", { class: "oops", style: "padding:300px 5vw" }, err.message));
   return { homes: [] };
 });
+practiceNote(practice);
 const list = [...homes, { id: "own" }];
 const isOwn = (h) => h.id === "own";
 const house = (h) => `/homes/${h.id}-house.jpg`;

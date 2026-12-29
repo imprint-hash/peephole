@@ -76,7 +76,7 @@ async function api(req, res, url) {
   const [, , kind, id, action, extra] = url.pathname.split("/");
   if (kind === "info" && req.method === "GET") {
     return json(res, 200, {
-      homes: HOMES, menu: MENU, prices: jobs.PRICES,
+      homes: HOMES, menu: MENU, prices: jobs.PRICES, practice: jobs.PRACTICE,
       contract: chain.CONTRACT, usdc: chain.USDC, who: chain.who,
       cheats: Object.entries(jobs.CHEATS).map(([k, c]) => ({ id: k, ask: c.ask })),
     });
@@ -134,7 +134,7 @@ async function api(req, res, url) {
     const bytes = await readBody(req, MAX_PHOTO);
     const type = imageType(bytes);
     if (!type) return json(res, 415, { error: "Please send a JPG or PNG photo." });
-    await jobs.photo(j, extra, bytes, type, req.headers["x-sample"] === "1");
+    await jobs.photo(j, extra, bytes, type, Boolean(req.headers["x-sample"]), req.headers["x-sample"]);
     return json(res, 200, jobs.view(j));
   }
   if (action === "cheat" && req.method === "POST") {
