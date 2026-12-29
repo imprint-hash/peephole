@@ -1,6 +1,7 @@
 // One job from "here is $30" to "here is your answer and your change".
 import crypto from "node:crypto";
 import fs from "node:fs";
+import * as cash from "./cash.mjs";
 import * as chain from "./chain.mjs";
 import { MENU, lookUp, requestId } from "./facts.mjs";
 import { HOMES } from "./homes.mjs";
@@ -56,6 +57,7 @@ export function view(j) {
     id: j.id, job: j.job, home: j.home, needs: j.needs, status: j.status, code: j.code,
     helperKey: j.helperKey, steps: j.steps, checks: j.checks, answer: j.answer,
     report: j.report, contract: chain.CONTRACT,
+    cash: (j.cash ?? []).map(({ state, usd, tx }) => ({ state, usd, tx })),
     money: { budget: PRICES.budget, spentOnFacts, paidToHelper, fee, change },
   };
 }
@@ -300,6 +302,66 @@ async function finish(j, visit) {
   step(j, "done", `$${j.money.change.toFixed(2)} went back to you.`, { tx: closed.hash });
 }
 
+// The helper turns one photo's pay into cash. They can never take out more
+// than the contract paid them for this job.
+const CASHING = new Set();
+const CASH_TIME = 30 * 60_000;
+const OVER = ["cash", "failed"];
+export async function cashOut(j) {
+  j.cash ??= [];
+  if (CASHING.has(j.id)) throw said("One moment, we're still opening the last one.");
+  CASHING.add(j.id);
+  try {
+    // A form nobody finished costs nothing, so a new one can replace it.
+    const kept = () => {
+      const spent = j.cash.filter((c) => c.tx || c.state === "sending");
+      if (spent.some((c) => !OVER.includes(c.state))) throw said("Your last cash-out is still on its way.");
+      const good = spent.filter((c) => c.state === "cash").length;
+      if ((good + 1) * PRICES.perCheck > j.money.paidToHelper) throw said("You've cashed out everything you earned here.");
+      return spent;
+    };
+    kept();
+    const { id, url } = await cash.open(PRICES.perCheck);
+    // Asked again, because the old form may have been sent in the meantime.
+    j.cash = [...kept(), { id, usd: PRICES.perCheck, state: "form", at: Date.now() }];
+    changed(j);
+    followCash(j, j.cash.at(-1));
+    return { url };
+  } finally { CASHING.delete(j.id); }
+}
+
+const following = new Set();
+async function followCash(j, c) {
+  if (following.has(c.id)) return;
+  following.add(c.id);
+  const to = (state) => { c.state = state; changed(j); };
+  try {
+    // A replaced form is dropped from the list, so its follower stops here.
+    while (j.cash.includes(c) && !OVER.includes(c.state)) {
+      const seen = await cash.look(c.id).catch(() => null);
+      if (!j.cash.includes(c)) return;
+      if (seen?.done && c.tx) to("cash");
+      else if (seen?.over) to("failed");
+      else if (seen?.ready && c.state === "form") {
+        // The form lets people change the amount. We only ever send their pay.
+        if (seen.amount !== c.usd) { to("failed"); continue; }
+        to("sending");
+        await cash.pay(seen.to, c.usd, seen.memo, seen.memoType, (hash) => { c.tx = hash; changed(j); });
+        to("sent");
+      } else if (c.state === "sending") {
+        // A restart cut us short. Only the ledger knows if the money left.
+        const landed = c.tx && await chain.settled(c.tx);
+        if (landed || !c.tx) to(landed?.status === "SUCCESS" ? "sent" : "failed");
+      } else if (c.state === "form" && Date.now() - c.at > CASH_TIME) to("failed");
+      if (!OVER.includes(c.state)) await new Promise((r) => setTimeout(r, 3000));
+    }
+  } catch (err) {
+    console.error("cash", j.id, err.message);
+    // If we can't tell whether it left, it stays "sending" and sweep asks again.
+    if (err.sure || !c.tx) to("failed");
+  } finally { following.delete(c.id); }
+}
+
 // Ask the live contract to break its own rules, and show what it says.
 export const CHEATS = {
   overspend: { ask: "Make the AI spend $5 on one fact", run: (id) => ["agent", "buy_fact", { id, seller: chain.who.seller, amount: chain.units(5), request: sha("x") }] },
@@ -358,6 +420,7 @@ async function findLost(j) {
 export async function sweep() {
   const now = Date.now() / 1000;
   for (const j of jobs.values()) {
+    for (const c of j.cash ?? []) if (!OVER.includes(c.state)) followCash(j, c);
     if (["done", "returned"].includes(j.status) || working.has(j.id)) continue;
     const late = now >= j.deadline + 30;
     // A helper is still out there, unless every photo is already paid for.

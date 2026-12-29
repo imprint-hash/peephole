@@ -77,6 +77,39 @@ function card(c, open) {
   return el("section", { class: `card ${!open && c.state !== "paid" ? "later" : ""}` }, kids);
 }
 
+// Turning pay into cash. Their details go straight to the cash-out service.
+let cashing = false;
+let cashOops = "";
+async function cashOut() {
+  // Opened inside the click, or the browser would block it.
+  const tab = window.open("", "_blank");
+  cashing = true; cashOops = "";
+  draw();
+  try {
+    const { url } = await api(`jobs/${view.id}/cash`, { method: "POST", headers: { "x-helper-key": key } });
+    if (tab) { tab.opener = null; tab.location.replace(url); } else location.href = url;
+  } catch (err) { tab?.close(); cashOops = err.message; }
+  cashing = false;
+  draw();
+}
+
+const CASH = {
+  form: "Fill in the form in the other tab. Made-up details are fine.", sending: "Sending your $7 on Stellar\u2026",
+  sent: "Sent. Waiting for the cash-out service\u2026", cash: "Cashed out.", failed: "That one didn't go through.",
+};
+function cashCard(v) {
+  const list = v.cash ?? [];
+  const out = list.filter((c) => c.state === "cash").length;
+  const moving = list.some((c) => ["sending", "sent"].includes(c.state));
+  const left = v.money.paidToHelper - list.filter((c) => c.tx && c.state !== "failed").reduce((n, c) => n + c.usd, 0);
+  return el("section", { class: "card" },
+    el("div", { class: "head" }, el("h2", {}, "Turn your pay into cash"), el("span", { class: `chip ${out ? "good" : ""}` }, out ? `Cashed out ${usd(out * 7)}` : `${usd(left)} ready`)),
+    el("p", {}, "This is a practice cash-out. It uses Stellar's test service, so no real cash comes out."),
+    ...list.map((c) => el("p", { role: "status" }, CASH[c.state], c.tx ? " " : "", c.tx ? el("a", { class: "receipt", href: txLink(c.tx), target: "_blank", rel: "noopener" }, "See it on Stellar") : "")),
+    cashOops ? el("p", { class: "oops", role: "alert" }, cashOops) : null,
+    left >= 7 && !moving ? el("div", { class: "acts" }, el("button", { class: "pill wide", disabled: cashing, onclick: cashOut }, cashing ? "Opening\u2026" : "Turn $7 into cash")) : null);
+}
+
 function draw() {
   const v = view;
   $("#earned").textContent = `Earned ${usd(v.money.paidToHelper)}`;
@@ -85,7 +118,7 @@ function draw() {
     return root.replaceChildren(
       el("h1", {}, over ? `All done. You earned ${usd(v.money.paidToHelper)}.` : "This visit isn't open."),
       el("p", {}, over ? "Your pay landed as each photo passed. The renter is getting their answer now." : "The money may still be locking, or the job is finished."),
-      el("a", { class: "pill", href: `/job/${v.id}` }, "See the renter's screen"), ...v.checks.filter((c) => c.state === "paid").map((c) => card(c, false)));
+      el("a", { class: "pill", href: `/job/${v.id}` }, "See the renter's screen"), ...(over ? [cashCard(v)] : []), ...v.checks.filter((c) => c.state === "paid").map((c) => card(c, false)));
   }
   const next = v.checks.findIndex((c) => c.state !== "paid");
   root.replaceChildren(
@@ -99,10 +132,10 @@ try {
   view = await api(`helper/${key}`);
   draw();
   const stop = follow(view.id, (v) => {
-    const same = JSON.stringify([v.status, v.checks]) === JSON.stringify([view.status, view.checks]);
+    const same = JSON.stringify([v.status, v.checks, v.cash]) === JSON.stringify([view.status, view.checks, view.cash]);
     view = v;
     if (!same && !busy.size) draw();
-    if (v.status === "done" || v.status === "returned") stop();
+    if (v.status === "returned") stop();
   });
 } catch (err) {
   root.replaceChildren(el("h1", {}, "We can't find that visit"), el("p", {}, err.message), el("a", { class: "pill", href: "/" }, "Go to Peephole"));

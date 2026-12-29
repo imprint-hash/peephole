@@ -137,6 +137,11 @@ async function api(req, res, url) {
     await jobs.photo(j, extra, bytes, type, req.headers["x-sample"] === "1", req.headers["x-sample-number"]);
     return json(res, 200, jobs.view(j));
   }
+  if (action === "cash" && req.method === "POST") {
+    if (req.headers["x-helper-key"] !== j.helperKey) return json(res, 403, { error: "Only the hired helper can cash out." });
+    if (tooMany(req, "cash", 12, 60)) return json(res, 429, { error: "That's a lot of cash-outs. Please try again later." });
+    return json(res, 200, await jobs.cashOut(j));
+  }
   if (action === "cheat" && req.method === "POST") {
     if (!j.job) return json(res, 409, { error: "The money is not locked yet." });
     if (tooMany(req, "cheat", 60, 60)) return json(res, 429, { error: "Good effort! Please try again later." });

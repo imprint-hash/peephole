@@ -1,6 +1,6 @@
 // Everything that touches Stellar. Each role signs only its own calls.
 import fs from "node:fs";
-import { Keypair, Networks, StrKey, contract, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Asset, Keypair, Memo, Networks, Operation, StrKey, TransactionBuilder, WebAuth, contract, rpc, scValToNative } from "@stellar/stellar-sdk";
 
 const root = new URL("../", import.meta.url);
 const conf = JSON.parse(fs.readFileSync(new URL("deployment.json", root), "utf8"));
@@ -124,8 +124,36 @@ export function call(role, method, args, address) {
   });
 }
 
+// Prove who we are to another Stellar service. Only a real sign-in challenge,
+// made by that service for this wallet, is ever signed.
+export function signLogin(role, challenge, serviceKey, domain) {
+  const { tx, clientAccountID } = WebAuth.readChallengeTx(challenge, serviceKey, Networks.TESTNET, domain, domain);
+  if (clientAccountID !== who[role]) throw new Error("that sign-in is for someone else");
+  tx.sign(Keypair.fromSecret(secrets[role]));
+  return tx.toXDR();
+}
+
+// A plain payment with a memo. `sending` hears the hash before anything leaves,
+// so a restart can ask the ledger instead of paying twice.
+export function pay(role, { to, usd, memo, memoType, code, issuer }, sending) {
+  return inLane(role, async () => {
+    const note = memoType === "hash" ? Memo.hash(Buffer.from(memo, "base64")) : memoType === "id" ? Memo.id(memo) : Memo.text(memo);
+    const tx = await steady(async () => new TransactionBuilder(await server.getAccount(who[role]), { fee: "10000", networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.payment({ destination: to, asset: new Asset(code, issuer), amount: usd.toFixed(7) }))
+      .addMemo(note).setTimeout(60).build());
+    tx.sign(Keypair.fromSecret(secrets[role]));
+    const hash = Buffer.from(tx.hash()).toString("hex");
+    sending(hash);
+    const sent = await server.sendTransaction(tx).catch(() => null);
+    const end = sent?.status === "ERROR" ? sent : await settled(hash);
+    // `sure` means it can never land, so it is safe to let someone try again.
+    if (end?.status !== "SUCCESS") throw Object.assign(new Error("the payment did not land"), { sure: Boolean(end) });
+    return hash;
+  });
+}
+
 // Wait until a transaction has landed, failed, or can no longer land.
-async function settled(hash) {
+export async function settled(hash) {
   const end = Date.now() + 70_000;
   while (Date.now() < end) {
     const r = await server.getTransaction(hash).catch(() => null);
