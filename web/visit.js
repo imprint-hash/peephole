@@ -45,7 +45,7 @@ async function send(check, make, number) {
     draw();
     view = await api(`jobs/${view.id}/photo/${check.id}`, {
       method: "POST", body: blob,
-      headers: { "content-type": "image/jpeg", "x-helper-key": key, ...(number ? { "x-sample": String(number) } : {}) },
+      headers: { "content-type": "image/jpeg", "x-helper-key": key, ...(number ? { "x-sample": "1", "x-sample-number": String(number) } : {}) },
     });
   } catch (err) { oops.set(check.id, err.message); }
   busy.delete(check.id);

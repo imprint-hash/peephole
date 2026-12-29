@@ -134,7 +134,7 @@ async function api(req, res, url) {
     const bytes = await readBody(req, MAX_PHOTO);
     const type = imageType(bytes);
     if (!type) return json(res, 415, { error: "Please send a JPG or PNG photo." });
-    await jobs.photo(j, extra, bytes, type, Boolean(req.headers["x-sample"]), req.headers["x-sample"]);
+    await jobs.photo(j, extra, bytes, type, req.headers["x-sample"] === "1", req.headers["x-sample-number"]);
     return json(res, 200, jobs.view(j));
   }
   if (action === "cheat" && req.method === "POST") {
